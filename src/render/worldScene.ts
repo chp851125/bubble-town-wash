@@ -5,6 +5,7 @@ import {gunOrigin, HostSim} from '../core/hostSim'
 import {movePlayer} from '../core/movement'
 import {aimPoint, World} from '../core/world'
 import {PRACTICE} from '../towns/practice'
+import type {Hud} from '../ui/hud'
 import {ChunkLayer} from './chunkLayer'
 import {PlayerView} from './playerView'
 import {makeTextures} from './sprites'
@@ -12,7 +13,9 @@ import {WaterFx} from './water'
 
 export class WorldScene extends Phaser.Scene {
   private world!: World
-  private sim = new HostSim()
+  private hud!: Hud
+  private slot = 0
+  private sim!: HostSim
   private layer!: ChunkLayer
   private me!: PlayerView
   private water!: WaterFx
@@ -24,14 +27,19 @@ export class WorldScene extends Phaser.Scene {
     super('world')
   }
 
-  create() {
+  create({hud, slot}: {hud: Hud; slot: number}) {
+    this.hud = hud
+    this.slot = slot
+    this.sim = new HostSim()
+    this.elapsed = 0
     makeTextures(this)
     this.world = new World(PRACTICE)
     this.pos = {...PRACTICE.spawn}
     this.layer = new ChunkLayer(this, this.world)
     this.water = new WaterFx(this)
-    this.me = new PlayerView(this, 0)
-    this.keys = this.input.keyboard!.addKeys('W,A,S,D') as typeof this.keys
+    this.me = new PlayerView(this, slot)
+    this.keys = this.input.keyboard!.addKeys('W,A,S,D', false) as typeof this.keys
+    this.events.once('shutdown', () => this.layer.destroy())
     this.addSunlight()
     this.cameras.main.setBounds(0, 0, this.world.size.w, this.world.size.h)
     this.cameras.main.startFollow(this.me.root, false, 0.12, 0.12)
@@ -69,7 +77,7 @@ export class WorldScene extends Phaser.Scene {
     const cam = this.cameras.main
     const aim = cam.getWorldPoint(pointer.x, pointer.y)
     const spray = pointer.isDown
-    this.sim.setInput(0, {...this.pos, aimX: aim.x, aimY: aim.y, spray})
+    this.sim.setInput(this.slot, {...this.pos, aimX: aim.x, aimY: aim.y, spray})
     this.elapsed += delta
     while (this.elapsed >= BALANCE.wash.tickMs) {
       this.elapsed -= BALANCE.wash.tickMs
@@ -86,6 +94,6 @@ export class WorldScene extends Phaser.Scene {
       this.water.splash(to, this.sim.radius)
     }
     this.layer.update({x: cam.scrollX, y: cam.scrollY, w: cam.width, h: cam.height})
-    document.getElementById('progress')!.textContent = `完成度 ${Math.floor(this.world.townProgress() * 100)}%`
+    this.hud.setProgress(`完成度 ${Math.floor(this.world.townProgress() * 100)}%`)
   }
 }
