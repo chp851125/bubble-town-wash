@@ -18,7 +18,7 @@ export class ShopPanel {
     {class: 'panel'},
     h('div', {class: 'row'}, h('h2', {}, '升級'), h('button', {type: 'button', class: 'plain small', onClick: () => this.root.close()}, '關閉')),
     this.list,
-    h('p', {class: 'hint'}, '全隊共用金幣與升級。洗完一個分區就有金幣。目前有 ', this.coins, ' 枚。')
+    h('p', {class: 'hint'}, '全隊共用金幣與升級。分區每洗 10% 就有金幣。目前有 ', this.coins, ' 枚。')
   )
 
   constructor(private onBuy: (k: UpgradeKind) => void) {}
