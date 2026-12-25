@@ -48,6 +48,9 @@ export class Hud {
   readonly save: SavePanel
   readonly help = new HelpPanel()
   private coins = h('b')
+  /** 是否標出剩下的髒污 */
+  hint = false
+  private hintBtn = h('button', {type: 'button', title: '標出剩下的髒污（F）', 'aria-pressed': 'false', onClick: () => this.toggleHint()}, '找髒污')
   private mute = h('button', {type: 'button', onClick: () => sound.toggle()})
 
   constructor(actions: {onLeave: () => void; onTravel: TravelHandler; onBuy: (k: UpgradeKind) => void; onEmote: (i: number) => void; save: SaveActions}) {
@@ -68,7 +71,7 @@ export class Hud {
       h('div', {id: 'progress', class: 'sticker'}, h('div', {class: 'row', id: 'coins'}, h('span', {}, '金幣'), this.coins), this.town.root, this.zone.root),
       h('div', {id: 'room-info', class: 'sticker'}, h('div', {class: 'row'}, this.roomTag, this.copy, h('button', {type: 'button', class: 'plain small', onClick: actions.onLeave}, '離開')), this.players),
       h('div', {id: 'emotes'}, ...emotes),
-      h('div', {id: 'actions'}, this.shop.button, this.towns.button, this.save.button, this.help.button, this.mute),
+      h('div', {id: 'actions'}, this.shop.button, this.towns.button, this.save.button, this.help.button, this.hintBtn, this.mute),
       this.minimap.root,
       this.toasts,
       this.banner,
@@ -90,6 +93,11 @@ export class Hud {
       const aims = spraying || el.id === 'progress' || el.id === 'minimap'
       el.classList.toggle('faded', under(player) || (aims && under(pointer)))
     }
+  }
+
+  toggleHint() {
+    this.hint = !this.hint
+    this.hintBtn.setAttribute('aria-pressed', String(this.hint))
   }
 
   setRoom(roomId: string) {

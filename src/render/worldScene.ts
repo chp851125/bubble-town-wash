@@ -9,6 +9,7 @@ import {aimPoint, type World} from '../core/world'
 import type {Coop} from '../game/coop'
 import type {Hud} from '../ui/hud'
 import {ChunkLayer} from './chunkLayer'
+import {DirtMarkers} from './dirtMarkers'
 import {EMOTES} from './emotes'
 import {PlayerView} from './playerView'
 import {makeTextures} from './sprites'
@@ -25,6 +26,9 @@ export class WorldScene extends Phaser.Scene {
   private world!: World
   private layer!: ChunkLayer
   private water!: WaterFx
+  private markers!: DirtMarkers
+  /** 快洗完時提醒一次可以找髒污 */
+  private suggested = false
   private views = new Map<number, PlayerView>()
   private nameOf!: (slot: number) => string
   private focus!: Phaser.GameObjects.Zone
@@ -44,6 +48,7 @@ export class WorldScene extends Phaser.Scene {
     makeTextures(this)
     this.views = new Map()
     this.water = new WaterFx(this)
+    this.markers = new DirtMarkers(this)
     this.keys = this.input.keyboard!.addKeys('W,A,S,D', false) as typeof this.keys
     this.focus = this.add.zone(0, 0, 1, 1)
     this.nextHint = 0
@@ -53,6 +58,7 @@ export class WorldScene extends Phaser.Scene {
     this.input.keyboard!.on('keydown', (e: KeyboardEvent) => {
       if (isTyping() || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
       if (e.code === 'KeyM') sound.toggle()
+      if (e.code === 'KeyF') this.hud.toggleHint()
       const n = Number(/^(?:Digit|Numpad)([1-6])$/.exec(e.code)?.[1])
       if (n) this.coop.emote(n - 1)
     })
@@ -66,6 +72,7 @@ export class WorldScene extends Phaser.Scene {
   loadWorld(world: World) {
     this.layer?.destroy()
     this.world = world
+    this.suggested = false
     this.layer = new ChunkLayer(this, world)
     this.hud.minimap.setWorld(world)
     const {spawn} = world
@@ -125,7 +132,12 @@ export class WorldScene extends Phaser.Scene {
     this.sparkleCleanZones(view)
     this.hud.seeThrough({x: this.pos.x - cam.scrollX, y: this.pos.y - cam.scrollY - GUN_Y}, pointer, coop.me.spray)
     this.hud.setProgress(world, world.zoneIndexAt(this.pos.x, this.pos.y))
-    this.hud.minimap.draw(time, coop.players, view)
+    const spots = this.markers.update(this.hud.hint, time, world, this.pos)
+    if (!this.suggested && coop.ready && !this.hud.hint && !world.complete && world.townProgress() > 0.85) {
+      this.suggested = true
+      this.hud.toast('快洗完了！按 F 可以標出剩下的髒污')
+    }
+    this.hud.minimap.draw(time, coop.players, view, spots)
   }
 
   showEmote(slot: number, index: number) {

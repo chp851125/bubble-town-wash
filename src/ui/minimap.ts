@@ -47,7 +47,7 @@ export class Minimap {
     this.nextDirt = 0
   }
 
-  draw(now: number, players: Map<number, PlayerState>, view: {x: number; y: number; w: number; h: number}) {
+  draw(now: number, players: Map<number, PlayerState>, view: {x: number; y: number; w: number; h: number}, spots: {x: number; y: number}[] = []) {
     const {world, root} = this
     if (!world) return
     if (now >= this.nextDirt) {
@@ -58,6 +58,10 @@ export class Minimap {
     const k = root.width / world.size.w
     c.drawImage(this.base, 0, 0)
     c.drawImage(this.dirt, 0, 0)
+    // 髒污提示開啟時，剩下的地方在小地圖上閃亮色，小污漬才看得到
+    c.fillStyle = Math.floor(now / 400) % 2 ? '#ffd21f' : '#ff7a1a'
+    // 剩很多時小地圖本來就看得出來，不必蓋掉原本的底圖
+    if (spots.length <= 300) for (const p of spots) c.fillRect(p.x * k - 1.5, p.y * k - 1.5, 3, 3)
     const zw = BALANCE.map.zoneW * k
     const zh = BALANCE.map.zoneH * k
     world.zones.forEach((z, i) => {
