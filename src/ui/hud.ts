@@ -37,6 +37,8 @@ export class Hud {
   private zone = new Meter()
   private players = h('ul', {id: 'players'})
   private roomTag = h('span')
+  private roomId = ''
+  private copy = h('button', {type: 'button', class: 'plain small', onClick: () => void this.copyRoom()}, '複製房號')
   private banner = h('div', {id: 'banner', class: 'sticker', role: 'status', hidden: true})
   private toasts = h('div', {id: 'toasts', role: 'status'})
 
@@ -63,7 +65,7 @@ export class Hud {
       'div',
       {id: 'hud', hidden: true},
       h('div', {id: 'progress', class: 'sticker'}, h('div', {class: 'row', id: 'coins'}, h('span', {}, '金幣'), this.coins), this.town.root, this.zone.root),
-      h('div', {id: 'room-info', class: 'sticker'}, h('div', {class: 'row'}, this.roomTag, h('button', {type: 'button', class: 'plain small', onClick: actions.onLeave}, '離開')), this.players),
+      h('div', {id: 'room-info', class: 'sticker'}, h('div', {class: 'row'}, this.roomTag, this.copy, h('button', {type: 'button', class: 'plain small', onClick: actions.onLeave}, '離開')), this.players),
       h('div', {id: 'emotes'}, ...emotes),
       h('div', {id: 'actions'}, this.shop.button, this.towns.button, this.save.button, this.help.button, this.mute),
       this.minimap.root,
@@ -77,7 +79,17 @@ export class Hud {
   }
 
   setRoom(roomId: string) {
+    this.roomId = roomId
     this.roomTag.textContent = `房號 ${roomId}`
+  }
+
+  private async copyRoom() {
+    try {
+      await navigator.clipboard.writeText(this.roomId)
+      this.toast('已複製房號')
+    } catch {
+      this.toast('無法自動複製，請直接把房號唸給朋友')
+    }
   }
 
   setRoster(players: RosterEntry[], mySlot: number) {

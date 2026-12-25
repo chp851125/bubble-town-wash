@@ -17,7 +17,7 @@ export const CLOSE_TEXT: Record<CloseReason, string> = {
   'not-found': '找不到房間，請確認房號與密碼',
   'wrong-password': '密碼錯誤，請再確認一次',
   'room-full': `房間已滿（最多 ${MAX_PLAYERS} 人）`,
-  'room-taken': '這個房號已經有人開房，請換一個房號',
+  'room-taken': '剛好撞到別人的房號，請再建立一次',
   'host-left': '房主已離開，房間關閉了',
   'connect-failed': '找到房間，但網路環境擋住了直接連線。請換個網路，或在進階設定填寫 TURN',
   'relay-failed': '連不上配對伺服器，請檢查網路後再試一次',

@@ -4,6 +4,7 @@ import {paintTown} from '../render/chunkLayer'
 import {drawHero, HEROES} from '../render/sprites'
 import {TOWNS} from '../towns'
 import type {RoomConfig} from '../net/transport'
+import {cleanRoomId, createRoomId, PASSWORD_MAX, PASSWORD_MIN, ROOM_LENGTH} from '../net/roomCode'
 import {loadTurn, saveTurn} from '../net/turn'
 import {h} from './dom'
 
@@ -18,11 +19,18 @@ const REMEMBER = 'btw-room'
 export class Menu {
   readonly root: HTMLElement
   private status = h('p', {class: 'status', role: 'status'})
-  private room = h('input', {id: 'room', maxlength: 20, autocomplete: 'off', placeholder: '例如 1234', required: true})
-  private password = h('input', {id: 'password', type: 'password', maxlength: 40, autocomplete: 'off', placeholder: '和朋友約好的密碼', required: true})
-  private hostBtn = h('button', {type: 'button', class: 'primary', onClick: () => this.submit(true)}, '開房')
-  private joinBtn = h('button', {type: 'submit'}, '加入')
+  private room = h('input', {id: 'room', class: 'code', maxlength: 12, autocomplete: 'off', autocapitalize: 'characters', placeholder: '房主給你的 6 碼'})
+  private password = h('input', {id: 'password', maxlength: PASSWORD_MAX, autocomplete: 'off', autocapitalize: 'none'})
+  private roomField = h('div', {}, h('label', {for: 'room'}, '房號'), this.room)
+  private title = h('h2')
+  private tip = h('p', {class: 'hint'})
+  private createBtn = h('button', {type: 'button', class: 'primary big', onClick: () => this.choose('create')}, '建立房間')
+  private enterBtn = h('button', {type: 'button', class: 'big', onClick: () => this.choose('join')}, '加入房間')
+  private choice = h('div', {class: 'buttons stack'}, this.createBtn, this.enterBtn, h('p', {class: 'hint'}, '最多 4 人。自己玩也請建立房間。'))
+  private okBtn = h('button', {type: 'submit', class: 'primary'})
+  private backBtn = h('button', {type: 'button', class: 'plain', onClick: () => this.choose(null)}, '返回')
   private cancelBtn = h('button', {type: 'button', class: 'plain', hidden: true, onClick: () => this.actions.onCancel()}, '取消')
+  private mode: 'create' | 'join' | null = null
   private form: HTMLFormElement
   private scene = h('canvas', {width: 1600, height: 900, 'aria-hidden': 'true'})
 
@@ -30,16 +38,18 @@ export class Menu {
     this.form = h(
       'form',
       {
+        novalidate: true,
         onSubmit: e => {
           e.preventDefault()
-          this.submit(false)
+          this.submit()
         }
       },
-      h('label', {for: 'room'}, '房號'),
-      this.room,
+      this.title,
+      this.roomField,
       h('label', {for: 'password'}, '密碼'),
       this.password,
-      h('div', {class: 'buttons'}, this.hostBtn, this.joinBtn, this.cancelBtn)
+      this.tip,
+      h('div', {class: 'buttons'}, this.okBtn, this.backBtn, this.cancelBtn)
     )
     this.root = h(
       'div',
@@ -50,18 +60,34 @@ export class Menu {
         {class: 'panel'},
         h('h1', {}, APP_TITLE),
         h('p', {class: 'lead'}, '拿起高壓水槍，和朋友把整座城鎮洗得亮晶晶'),
+        this.choice,
         this.form,
         this.status,
-        h('p', {class: 'hint'}, '一人選「開房」，其他人輸入同一組房號與密碼選「加入」。自己玩也請開房。'),
         this.turnSettings()
       )
     )
     requestAnimationFrame(() => this.paintScene())
+    // 網址帶 #房號 時直接進到加入畫面
+    const fromLink = cleanRoomId(location.hash.slice(1))
+    let remembered = ''
     try {
-      this.room.value = sessionStorage.getItem(REMEMBER) ?? ''
+      remembered = sessionStorage.getItem(REMEMBER) ?? ''
     } catch {
       /* 瀏覽器停用儲存時略過 */
     }
+    this.room.value = fromLink || cleanRoomId(remembered)
+    this.choose(fromLink ? 'join' : null)
+  }
+
+  private choose(mode: 'create' | 'join' | null) {
+    this.mode = mode
+    const create = mode === 'create'
+    this.choice.hidden = mode !== null
+    this.form.hidden = mode === null
+    this.roomField.hidden = create
+    this.title.textContent = this.okBtn.textContent = create ? '建立房間' : '加入房間'
+    this.tip.textContent = create ? `密碼自己訂（${PASSWORD_MIN}～${PASSWORD_MAX} 個字元）；房號會自動產生，進場後可以複製給朋友。` : '房號和密碼請向房主詢問。'
+    this.setStatus('', false)
   }
 
   /** 首頁背景直接畫出洗乾淨的花花住宅區與四位玩家。 */
@@ -90,7 +116,8 @@ export class Menu {
   }
 
   setBusy(busy: boolean, message = '') {
-    for (const el of [this.room, this.password, this.hostBtn, this.joinBtn]) el.disabled = busy
+    for (const el of [this.room, this.password, this.okBtn]) el.disabled = busy
+    this.backBtn.hidden = busy
     this.cancelBtn.hidden = !busy
     if (busy) this.setStatus(message, false)
   }
@@ -100,14 +127,19 @@ export class Menu {
     this.status.classList.toggle('error', isError && message !== '')
   }
 
-  private submit(isHost: boolean) {
-    const roomId = this.room.value.trim()
-    const password = this.password.value
-    if (!roomId || !password) return this.setStatus('請輸入房號與密碼', true)
-    try {
-      sessionStorage.setItem(REMEMBER, roomId)
-    } catch {
-      /* 略過 */
+  private submit() {
+    const isHost = this.mode === 'create'
+    const roomId = isHost ? createRoomId() : cleanRoomId(this.room.value)
+    const password = this.password.value.trim()
+    if (roomId.length !== ROOM_LENGTH) return this.setStatus(`房號是 ${ROOM_LENGTH} 碼英文與數字，請再確認一次`, true)
+    if (password.length < PASSWORD_MIN) return this.setStatus(`密碼需要 ${PASSWORD_MIN}～${PASSWORD_MAX} 個字元`, true)
+    if (!isHost) {
+      this.room.value = roomId
+      try {
+        sessionStorage.setItem(REMEMBER, roomId)
+      } catch {
+        /* 略過 */
+      }
     }
     this.actions.onStart(isHost, {roomId, password})
   }
