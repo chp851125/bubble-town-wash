@@ -10,6 +10,7 @@ export class PlayerView {
   private body: Phaser.GameObjects.Image
   private gun: Phaser.GameObjects.Image
   private walk = 0
+  private bubble: Phaser.GameObjects.Image | null = null
 
   constructor(
     scene: Phaser.Scene,
@@ -35,7 +36,28 @@ export class PlayerView {
     this.body.setScale(1, moving ? 1 + Math.sin(this.walk * Math.PI) * 0.025 : 1)
   }
 
+  /** 頭上冒出表情泡泡，新的會取代舊的。 */
+  emote(index: number) {
+    this.bubble?.destroy()
+    const {scene} = this.root
+    const b = scene.add.image(0, -96, `emote-${index}`).setOrigin(0.5, 1).setScale(0)
+    this.bubble = b
+    this.root.add(b)
+    scene.tweens.chain({
+      targets: b,
+      tweens: [
+        {scale: 1.35, duration: 220, ease: 'Back.easeOut'},
+        {alpha: 0, delay: 2200, duration: 300}
+      ],
+      onComplete: () => {
+        b.destroy()
+        if (this.bubble === b) this.bubble = null
+      }
+    })
+  }
+
   destroy() {
+    if (this.bubble) this.root.scene.tweens.killTweensOf(this.bubble)
     this.root.destroy()
   }
 }

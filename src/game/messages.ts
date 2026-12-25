@@ -9,6 +9,8 @@ export type GameMsg =
   | {t: 'w'; q: number; p: number; r: number; s: Stroke[]}
   /** 房主公布的共用進度 */
   | {t: 'g'; g: Shared}
+  /** 表情 */
+  | {t: 'e'; i: number}
   /** 加入者請房主購買升級 */
   | {t: 'buy'; k: UpgradeKind}
   /** 加入者漏接批次時，請房主重傳目前狀態 */

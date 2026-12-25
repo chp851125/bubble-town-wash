@@ -6,7 +6,8 @@ import {CLOSE_TEXT, Session} from './net/session'
 import type {RoomConfig} from './net/transport'
 import {connectTrystero} from './net/trysteroTransport'
 import {WorldScene} from './render/worldScene'
-import {newShared, zoneReward} from './core/progress'
+import {sound} from './audio/sound'
+import {newShared, UPGRADE_KINDS, zoneReward} from './core/progress'
 import {decodeSave, encodeSave, type GameSave} from './core/save'
 import {AutoSave, readSave} from './game/saveStore'
 import {TOWNS} from './towns'
@@ -46,6 +47,7 @@ const hud = new Hud({
   onLeave: () => session?.leave(),
   onTravel: (id, restart) => void current?.travel(id, restart),
   onBuy: k => current?.buy(k),
+  onEmote: i => current?.emote(i),
   save: {
     exportCode: () => (current ? encodeSave(current.toSave()) : Promise.reject(new Error('尚未開始遊戲'))),
     importCode: async code => {
@@ -91,6 +93,7 @@ function start(isHost: boolean, config: RoomConfig) {
     onSeated: (_, peer) => void coop.sendSnapshot(peer)
   })
   session = s
+  let upgrades = NaN
 
   const coop: Coop = new Coop(s, TOWNS[0], TOWNS, {
     onWorld: world => {
@@ -98,13 +101,24 @@ function start(isHost: boolean, config: RoomConfig) {
       hud.refresh(coop, s.isHost)
       if (game.scene.isActive('world')) (game.scene.getScene('world') as WorldScene).loadWorld(world)
     },
+    onEmote: (slot, i) => {
+      sound.play('emote')
+      if (game.scene.isActive('world')) (game.scene.getScene('world') as WorldScene).showEmote(slot, i)
+    },
     onZonesDone: zones => {
+      sound.play(coop.world.complete ? 'town' : 'zone')
+      sound.play('coin')
       for (const z of zones) {
         hud.toast(`${coop.world.town.zoneNames[z]} 洗乾淨了！金幣 +${zoneReward(coop.world.town.id)}`)
         if (game.scene.isActive('world')) (game.scene.getScene('world') as WorldScene).celebrateZone(z)
       }
     },
-    onShared: () => hud.refresh(coop, s.isHost),
+    onShared: shared => {
+      const level = UPGRADE_KINDS.reduce((n, k) => n + shared.up[k], 0)
+      if (level === upgrades + 1) sound.play('buy')
+      upgrades = level
+      hud.refresh(coop, s.isHost)
+    },
     onTownDone: town => {
       const next = TOWNS[TOWNS.indexOf(town) + 1]
       hud.toast(next ? `${town.name} 全部洗乾淨！${next.name} 解鎖了` : `${town.name} 全部洗乾淨！三座城鎮都亮晶晶了`)
@@ -127,6 +141,7 @@ function start(isHost: boolean, config: RoomConfig) {
     hud.setRoster(s.roster, s.slot)
     hud.refresh(coop, isHost)
     game.scene.start('world', {hud, coop})
+    hud.toast('WASD 移動，按住滑鼠左鍵噴水')
   }
   const exit = (message: string) => {
     stopTicker()

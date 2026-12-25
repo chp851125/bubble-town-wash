@@ -16,6 +16,7 @@ const ORDER = [PRACTICE, SECOND]
 function player(net: FakeNet, isHost: boolean, cid: string, filter: (m: GameMsg) => boolean = () => true) {
   let coop: Coop
   const done: number[] = []
+  const emotes: [number, number][] = []
   const session: Session = new Session(isHost, {roomId: 'r', password: 'p'}, cid, net.connect, {
     onState: s => s === 'reconnecting' && coop.onDisconnected(),
     onRoster: r => coop.onRoster(r),
@@ -23,8 +24,8 @@ function player(net: FakeNet, isHost: boolean, cid: string, filter: (m: GameMsg)
     onBinary: (d, m) => void coop.onSnapshot(d, m as SnapshotMeta),
     onSeated: (_, p) => void coop.sendSnapshot(p)
   })
-  coop = new Coop(session, PRACTICE, ORDER, {onWorld: () => {}, onZonesDone: z => done.push(...z)})
-  return {session, coop, done}
+  coop = new Coop(session, PRACTICE, ORDER, {onWorld: () => {}, onZonesDone: z => done.push(...z), onEmote: (slot, i) => emotes.push([slot, i])})
+  return {session, coop, done, emotes}
 }
 
 const spray = (c: Coop, x: number, y: number) => c.setLocal({x: 600, y: 600, aimX: x, aimY: y, spray: true}, false)
@@ -159,9 +160,31 @@ describe('解鎖與換城鎮', () => {
     expect(guest.coop.world.town.id).toBe('second')
     expect(guest.coop.world.zones[0].level).toEqual(host.coop.world.zones[0].level)
 
+    // 換城後馬上清洗，雙方仍然一致
+    const before = host.coop.world.zones[0].remaining
+    for (let i = 0; i < 12; i++) {
+      spray(host.coop, 520 + i * 10, 580)
+      host.coop.tick(1000 + i * 100)
+    }
+    await wait()
+    expect(host.coop.world.zones[0].remaining).toBeLessThan(before)
+    expect(guest.coop.world.zones[0].level).toEqual(host.coop.world.zones[0].level)
+
     // 回到第一座，仍是洗乾淨的
     host.coop.travel('practice')
     await wait()
     expect(guest.coop.world.complete).toBe(true)
   })
+})
+
+it('表情會顯示給所有人', async () => {
+  const net = new FakeNet()
+  const host = player(net, true, 'h')
+  await wait()
+  const guest = player(net, false, 'g')
+  await wait()
+  guest.coop.emote(2)
+  await wait()
+  expect(host.emotes).toEqual([[1, 2]])
+  expect(guest.emotes).toEqual([[1, 2]])
 })
