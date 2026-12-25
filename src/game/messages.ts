@@ -1,4 +1,4 @@
-import type {Shared} from '../core/progress'
+import type {Shared, UpgradeKind} from '../core/progress'
 import type {Stroke} from '../core/world'
 
 /** 遊戲中的訊息，欄位名稱刻意縮短以節省流量。 */
@@ -9,6 +9,8 @@ export type GameMsg =
   | {t: 'w'; q: number; p: number; r: number; s: Stroke[]}
   /** 房主公布的共用進度 */
   | {t: 'g'; g: Shared}
+  /** 加入者請房主購買升級 */
+  | {t: 'buy'; k: UpgradeKind}
   /** 加入者漏接批次時，請房主重傳目前狀態 */
   | {t: 'sync'}
 

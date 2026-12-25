@@ -1,7 +1,8 @@
 import {BALANCE} from '../config/balance'
 import type {Point} from '../core/geometry'
 import {HostSim, type PlayerInput} from '../core/hostSim'
-import {isUnlocked, newShared, type Shared} from '../core/progress'
+import {buy, isUnlocked, newShared, townReward, washPower, washRadius, zoneReward, type Shared, type UpgradeKind} from '../core/progress'
+import type {GameSave} from '../core/save'
 import {decodeWorld, deflate, encodeWorld, inflate} from '../core/snapshot'
 import type {TownDef} from '../core/town'
 import {World, type WashBatch} from '../core/world'
@@ -41,8 +42,9 @@ export class Coop {
   readonly players = new Map<number, PlayerState>()
   /** 加入者收到目前狀態前為 false */
   ready: boolean
-  radius = BALANCE.wash.radius
   shared: Shared = newShared()
+  /** 每次進度改變就加一，自動存檔用來判斷要不要寫入 */
+  revision = 0
   /** 房主：各城鎮目前的狀態，換城鎮再回來時進度還在 */
   private worlds = new Map<string, World>()
   private sim = new HostSim()
@@ -64,6 +66,10 @@ export class Coop {
     this.worlds.set(town.id, this.world)
   }
 
+  get radius() {
+    return washRadius(this.shared)
+  }
+
   get me(): PlayerState {
     return this.ensure(this.link.slot)
   }
@@ -82,6 +88,8 @@ export class Coop {
     this.sendPosition()
     if (!this.link.isHost) return
     for (const [slot, p] of this.players) this.sim.setInput(slot, p)
+    this.sim.power = washPower(this.shared, this.world.town.id)
+    this.sim.radius = this.radius
     this.carry += elapsed
     while (this.carry >= BALANCE.wash.tickMs) {
       this.carry -= BALANCE.wash.tickMs
@@ -89,6 +97,7 @@ export class Coop {
       if (!result) continue
       const {batch, finished} = result
       this.seq = batch.seq
+      this.revision++
       this.link.send({t: 'w', q: batch.seq, p: batch.power, r: batch.radius, s: batch.strokes} as GameMsg)
       if (finished.length) this.zonesDone(finished)
     }
@@ -109,26 +118,54 @@ export class Coop {
     if (id === this.world.town.id && !restart) return false
     let world = restart ? undefined : this.worlds.get(id)
     if (!world) this.worlds.set(id, (world = new World(town)))
+    this.enter(world)
+    return true
+  }
+
+  /** 房主：購買升級；加入者則向房主提出。 */
+  buy(kind: UpgradeKind) {
+    if (!this.link.isHost) this.link.sendToHost({t: 'buy', k: kind} as GameMsg)
+    else if (buy(this.shared, kind)) this.publishShared()
+  }
+
+  toSave(): GameSave {
+    return {shared: this.shared, town: this.world.town.id, worlds: this.worlds}
+  }
+
+  /** 房主：以存檔取代目前進度，並同步給全隊。 */
+  load(save: GameSave) {
+    if (!this.link.isHost) return
+    this.shared = save.shared
+    this.worlds = save.worlds
+    const town = this.towns.find(t => t.id === save.town) ?? this.towns[0]
+    let world = this.worlds.get(town.id)
+    if (!world) this.worlds.set(town.id, (world = new World(town)))
+    this.enter(world)
+    this.publishShared()
+  }
+
+  private enter(world: World) {
     this.world = world
+    this.revision++
     this.sim.reset()
     for (const p of this.players.values()) p.spray = false
     this.events.onWorld(world)
     void this.sendSnapshot()
-    return true
   }
 
   private zonesDone(finished: number[]) {
-    this.events.onZonesDone(finished)
-    if (!this.world.complete) return
-    const {town} = this.world
-    if (this.link.isHost && !this.shared.cleared.includes(town.id)) {
-      this.shared.cleared.push(town.id)
+    const {town, complete} = this.world
+    if (this.link.isHost) {
+      this.shared.coins += finished.length * zoneReward(town.id) + (complete ? townReward(town.id) : 0)
+      if (complete && !this.shared.cleared.includes(town.id)) this.shared.cleared.push(town.id)
       this.publishShared()
     }
-    this.events.onTownDone?.(town)
+    this.events.onZonesDone(finished)
+    if (complete) this.events.onTownDone?.(town)
   }
 
   private publishShared() {
+    this.revision++
     this.link.send({t: 'g', g: this.shared} as GameMsg)
     this.events.onShared?.(this.shared)
   }
@@ -210,6 +247,8 @@ export class Coop {
       if (slot !== 0 || this.link.isHost) return
       this.shared = msg.g
       this.events.onShared?.(this.shared)
+    } else if (msg.t === 'buy') {
+      if (this.link.isHost) this.buy(msg.k)
     } else if (msg.t === 'sync' && this.link.isHost) void this.sendSnapshot(peer)
   }
 
@@ -226,7 +265,6 @@ export class Coop {
       return
     }
     this.seq = batch.seq
-    this.radius = batch.radius
     const finished = this.world.apply(batch)
     if (finished.length) this.zonesDone(finished)
   }

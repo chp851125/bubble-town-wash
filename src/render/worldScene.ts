@@ -3,6 +3,7 @@ import {BALANCE} from '../config/balance'
 import type {Point} from '../core/geometry'
 import {gunOrigin} from '../core/hostSim'
 import {isFree, movePlayer} from '../core/movement'
+import {walkSpeed} from '../core/progress'
 import {aimPoint, type World} from '../core/world'
 import type {Coop} from '../game/coop'
 import type {Hud} from '../ui/hud'
@@ -22,6 +23,8 @@ export class WorldScene extends Phaser.Scene {
   private water!: WaterFx
   private views = new Map<number, PlayerView>()
   private focus!: Phaser.GameObjects.Zone
+  /** 頑固污垢提示最多每分鐘出現一次 */
+  private nextHint = 0
   private pos: Point = {x: 0, y: 0}
   private keys!: Record<'W' | 'A' | 'S' | 'D', Phaser.Input.Keyboard.Key>
 
@@ -37,6 +40,7 @@ export class WorldScene extends Phaser.Scene {
     this.water = new WaterFx(this)
     this.keys = this.input.keyboard!.addKeys('W,A,S,D', false) as typeof this.keys
     this.focus = this.add.zone(0, 0, 1, 1)
+    this.nextHint = 0
     this.loadWorld(coop.world)
     this.cameras.main.startFollow(this.focus, false, 0.12, 0.12)
     this.addSunlight()
@@ -68,7 +72,7 @@ export class WorldScene extends Phaser.Scene {
           x: Number(this.keys.D.isDown) - Number(this.keys.A.isDown),
           y: Number(this.keys.S.isDown) - Number(this.keys.W.isDown)
         }
-    this.pos = movePlayer(this.pos, dir, BALANCE.player.speed, dt, world.solids, world.size)
+    this.pos = movePlayer(this.pos, dir, walkSpeed(coop.shared), dt, world.solids, world.size)
     this.focus.setPosition(this.pos.x, this.pos.y)
 
     const pointer = this.input.activePointer
@@ -93,6 +97,10 @@ export class WorldScene extends Phaser.Scene {
       const angle = Math.atan2(to.y - from.y, to.x - from.x)
       this.water.jet({x: from.x + Math.cos(angle) * MUZZLE, y: from.y + Math.sin(angle) * MUZZLE}, to, time)
       this.water.splash(to, coop.radius)
+      if (p === coop.me && time > this.nextHint && world.toughAt(to)) {
+        this.nextHint = time + 60_000
+        this.hud.toast(coop.players.size > 1 ? '頑固污垢！兩個人一起沖同一處會快很多' : '頑固污垢！一個人要沖久一點，有隊友一起沖會快很多')
+      }
     }
     const view = {x: cam.scrollX, y: cam.scrollY, w: cam.width, h: cam.height}
     this.layer.update(view)
