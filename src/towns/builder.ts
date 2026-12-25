@@ -32,6 +32,8 @@ export interface TownPlan {
   treeColors: number[]
   fillers: ItemKind[]
   toughPerZone: number
+  /** 最後一列南側臨海：南北向通道改成木棧橋 */
+  seafront?: boolean
 }
 
 /** 尺寸固定的小物件 */
@@ -46,7 +48,15 @@ const SIZE: Partial<Record<ItemKind, [number, number]>> = {
   table: [100, 104],
   crate: [56, 44],
   laundry: [130, 74],
-  statue: [80, 150]
+  statue: [80, 150],
+  boat: [180, 150],
+  container: [230, 110],
+  barrel: [42, 54],
+  fishrack: [130, 96],
+  snowman: [84, 104],
+  logpile: [130, 78],
+  skirack: [100, 84],
+  campfire: [96, 84]
 }
 
 /** 街區排版工具。所有座標都是圖樣單位，亂數由種子決定，每台電腦排出同一座城鎮。 */
@@ -92,6 +102,12 @@ export class TownBuilder {
       this.objects.push({x, y, w, h})
     } else this.put(k, x, y, w, h, extra)
     return true
+  }
+
+  /** 沒有被裁切的區塊左右邊界，用來讓海面連成一片。 */
+  edges(r: Rect): [number, number] {
+    const left = Math.round(r.x) % ZW === 26
+    return left ? [r.x - 26, r.x + r.w + 16] : [r.x - 16, r.x + r.w + 26]
   }
 
   tree(x: number, y: number, margin?: number, onPaving?: boolean) {
@@ -176,7 +192,9 @@ export class TownBuilder {
           [y + ROAD, (row + 1) * ZH - y - ROAD]
         ]
         for (const [py, ph] of parts) {
-          this.ground(walk ? 'path' : 'road', x, py, ROAD, ph, true)
+          const pier = plan.seafront && row === rows - 1 && py > y
+          this.ground(pier ? 'pier' : walk ? 'path' : 'road', x, py, ROAD, ph, true)
+          if (pier) continue
           // 步行街中央的樹與路燈
           if (walk) for (let ty = py + 40; ty < py + ph - 170; ty += 290) {
             this.tryPut('lamp', x + 12, ty, {}, 0, true)

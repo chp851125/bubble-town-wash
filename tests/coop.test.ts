@@ -8,7 +8,9 @@ import {PRACTICE} from '../src/towns/practice'
 import {FakeNet} from './fakeNet'
 
 const wait = (ms = 15) => new Promise(r => setTimeout(r, ms))
-const find = (id: string) => (id === PRACTICE.id ? PRACTICE : undefined)
+/** 第二座練習城鎮，用來測試解鎖與換城 */
+const SECOND = {...PRACTICE, id: 'second', name: '第二城', seed: 8}
+const ORDER = [PRACTICE, SECOND]
 
 /** 用假網路組出一位玩家；filter 可模擬漏接訊息。 */
 function player(net: FakeNet, isHost: boolean, cid: string, filter: (m: GameMsg) => boolean = () => true) {
@@ -21,7 +23,7 @@ function player(net: FakeNet, isHost: boolean, cid: string, filter: (m: GameMsg)
     onBinary: (d, m) => void coop.onSnapshot(d, m as SnapshotMeta),
     onSeated: (_, p) => void coop.sendSnapshot(p)
   })
-  coop = new Coop(session, PRACTICE, find, {onWorld: () => {}, onZonesDone: z => done.push(...z)})
+  coop = new Coop(session, PRACTICE, ORDER, {onWorld: () => {}, onZonesDone: z => done.push(...z)})
   return {session, coop, done}
 }
 
@@ -115,5 +117,42 @@ describe('多人同步', () => {
     guest.session.leave()
     await wait()
     expect(host.coop.players.has(1)).toBe(false)
+  })
+})
+
+describe('解鎖與換城鎮', () => {
+  it('洗完第一座才能前往下一座，加入者會跟著移動', async () => {
+    const net = new FakeNet()
+    const host = player(net, true, 'h')
+    await wait()
+    const guest = player(net, false, 'g')
+    await wait()
+    expect(host.coop.travel('second')).toBe(false)
+
+    // 剩最後一格，沖一下就完成
+    for (const c of [host.coop, guest.coop]) {
+      const zone = c.world.zones[0]
+      zone.level.fill(0)
+      const at = c.world.locate(100, 114)!
+      zone.level[at.index] = zone.remaining = 200
+    }
+    spray(host.coop, 502, 572)
+    host.coop.tick(0)
+    host.coop.tick(200)
+    await wait()
+    expect(host.done).toEqual([0])
+    expect(guest.done).toEqual([0])
+    expect(guest.coop.shared.cleared).toEqual(['practice'])
+
+    expect(guest.coop.travel('second')).toBe(false)
+    expect(host.coop.travel('second')).toBe(true)
+    await wait()
+    expect(guest.coop.world.town.id).toBe('second')
+    expect(guest.coop.world.zones[0].level).toEqual(host.coop.world.zones[0].level)
+
+    // 回到第一座，仍是洗乾淨的
+    host.coop.travel('practice')
+    await wait()
+    expect(guest.coop.world.complete).toBe(true)
   })
 })

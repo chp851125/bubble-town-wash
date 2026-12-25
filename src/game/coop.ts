@@ -1,6 +1,7 @@
 import {BALANCE} from '../config/balance'
 import type {Point} from '../core/geometry'
 import {HostSim, type PlayerInput} from '../core/hostSim'
+import {isUnlocked, newShared, type Shared} from '../core/progress'
 import {decodeWorld, deflate, encodeWorld, inflate} from '../core/snapshot'
 import type {TownDef} from '../core/town'
 import {World, type WashBatch} from '../core/world'
@@ -13,7 +14,7 @@ export interface Link {
   readonly slot: number
   send(msg: {t: string}, to?: string): void
   sendToHost(msg: {t: string}): void
-  sendBinary(data: Uint8Array, meta: object, to: string): void
+  sendBinary(data: Uint8Array, meta: object, to?: string): void
   slotOf(peer: string): number | undefined
 }
 
@@ -26,6 +27,10 @@ export interface PlayerState extends PlayerInput {
 export interface CoopEvents {
   onWorld(world: World): void
   onZonesDone(zones: number[]): void
+  /** 共用進度有變動 */
+  onShared?(shared: Shared): void
+  /** 整座城鎮剛洗完 */
+  onTownDone?(town: TownDef): void
 }
 
 const RESYNC_MS = 3000
@@ -37,6 +42,9 @@ export class Coop {
   /** 加入者收到目前狀態前為 false */
   ready: boolean
   radius = BALANCE.wash.radius
+  shared: Shared = newShared()
+  /** 房主：各城鎮目前的狀態，換城鎮再回來時進度還在 */
+  private worlds = new Map<string, World>()
   private sim = new HostSim()
   private seq = 0
   private waiting: WashBatch[] = []
@@ -48,11 +56,12 @@ export class Coop {
   constructor(
     private link: Link,
     town: TownDef,
-    private findTown: (id: string) => TownDef | undefined,
+    private towns: readonly TownDef[],
     private events: CoopEvents
   ) {
     this.world = new World(town)
     this.ready = link.isHost
+    this.worlds.set(town.id, this.world)
   }
 
   get me(): PlayerState {
@@ -81,8 +90,47 @@ export class Coop {
       const {batch, finished} = result
       this.seq = batch.seq
       this.link.send({t: 'w', q: batch.seq, p: batch.power, r: batch.radius, s: batch.strokes} as GameMsg)
-      if (finished.length) this.events.onZonesDone(finished)
+      if (finished.length) this.zonesDone(finished)
     }
+  }
+
+  isUnlocked(id: string) {
+    return isUnlocked(
+      this.towns.map(t => t.id),
+      this.shared.cleared,
+      id
+    )
+  }
+
+  /** 房主：帶全隊前往另一座城鎮；restart 會把該城鎮重新弄髒。 */
+  travel(id: string, restart = false): boolean {
+    const town = this.towns.find(t => t.id === id)
+    if (!this.link.isHost || !town || !this.isUnlocked(id)) return false
+    if (id === this.world.town.id && !restart) return false
+    let world = restart ? undefined : this.worlds.get(id)
+    if (!world) this.worlds.set(id, (world = new World(town)))
+    this.world = world
+    this.sim.reset()
+    for (const p of this.players.values()) p.spray = false
+    this.events.onWorld(world)
+    void this.sendSnapshot()
+    return true
+  }
+
+  private zonesDone(finished: number[]) {
+    this.events.onZonesDone(finished)
+    if (!this.world.complete) return
+    const {town} = this.world
+    if (this.link.isHost && !this.shared.cleared.includes(town.id)) {
+      this.shared.cleared.push(town.id)
+      this.publishShared()
+    }
+    this.events.onTownDone?.(town)
+  }
+
+  private publishShared() {
+    this.link.send({t: 'g', g: this.shared} as GameMsg)
+    this.events.onShared?.(this.shared)
   }
 
   /** 讓其他玩家的移動看起來平滑。 */
@@ -115,9 +163,9 @@ export class Coop {
     this.waiting = []
   }
 
-  /** 房主：把目前狀態傳給剛入座或漏接資料的人。 */
-  async sendSnapshot(peer: string) {
-    const meta: SnapshotMeta = {town: this.world.town.id, seq: this.seq}
+  /** 房主：把目前狀態傳給剛入座或漏接資料的人；沒指定就傳給全隊。 */
+  async sendSnapshot(peer?: string) {
+    const meta: SnapshotMeta = {town: this.world.town.id, seq: this.seq, shared: this.shared}
     const raw = encodeWorld(this.world)
     this.link.sendBinary(await deflate(raw), meta, peer)
   }
@@ -126,7 +174,7 @@ export class Coop {
     if (this.link.isHost) return
     this.ready = false
     const raw = await inflate(new Uint8Array(data))
-    const town = this.findTown(meta.town)
+    const town = this.towns.find(t => t.id === meta.town)
     if (!town) return
     const changed = this.world.town.id !== town.id
     const world = changed ? new World(town) : this.world
@@ -134,6 +182,8 @@ export class Coop {
     this.world = world
     this.seq = meta.seq
     this.ready = true
+    this.shared = meta.shared
+    this.events.onShared?.(this.shared)
     if (changed) this.events.onWorld(world)
     const queued = this.waiting
     this.waiting = []
@@ -156,6 +206,10 @@ export class Coop {
       if (fresh) p.view = {x: p.x, y: p.y}
     } else if (msg.t === 'w') {
       if (slot === 0 && !this.link.isHost) this.receive({seq: msg.q, power: msg.p, radius: msg.r, strokes: msg.s})
+    } else if (msg.t === 'g') {
+      if (slot !== 0 || this.link.isHost) return
+      this.shared = msg.g
+      this.events.onShared?.(this.shared)
     } else if (msg.t === 'sync' && this.link.isHost) void this.sendSnapshot(peer)
   }
 
@@ -174,7 +228,7 @@ export class Coop {
     this.seq = batch.seq
     this.radius = batch.radius
     const finished = this.world.apply(batch)
-    if (finished.length) this.events.onZonesDone(finished)
+    if (finished.length) this.zonesDone(finished)
   }
 
   private requestSync() {

@@ -123,3 +123,92 @@ export const farm: Fill = (b, r) => {
       else b.tryPut('laundry', x + 20, y, {w: 160, h: 78}, 0)
     }
 }
+
+/** 臨海步道：棧橋伸進海裡，兩側停船。 */
+export const seafront =
+  (title: string): Fill =>
+  (b, r) => {
+    b.ground('plaza', r.x - 6, r.y, r.w + 12, 190, true)
+    b.put('sign', r.x + 30, r.y + 26, 220, 126, {t: title, c: 2})
+    b.line('stall', r.x + 280, r.y + 24, Math.floor((r.w - 300) / 330), 330)
+    b.line('lamp', r.x + 440, r.y + 20, Math.floor((r.w - 460) / 330) + 1, 330)
+    b.line('barrel', r.x + 490, r.y + 80, Math.floor((r.w - 500) / 330) + 1, 330)
+
+    const [left, right] = b.edges(r)
+    const top = r.y + 196
+    const bottom = r.y + r.h + 40
+    const pierW = 116
+    const n = Math.max(1, Math.round(r.w / 620))
+    let from = left
+    for (let k = 0; k < n; k++) {
+      const px = left + ((right - left) * (k + 0.5)) / n - pierW / 2
+      b.ground('sea', from, top, px - from, bottom - top, true)
+      b.ground('sea', px, bottom - 70, pierW, 70, true)
+      b.ground('pier', px, top - 30, pierW, bottom - 70 - top + 30, true)
+      for (let y = top + 24; y < bottom - 220; y += 186)
+        for (const x of [px - 194, px + pierW + 14]) if (x > left && x + 180 < right && b.rnd() < 0.85) b.tryPut('boat', x, y, {c: b.int(0, 4)}, 0, true)
+      b.tryPut('barrel', px + 8, top + 200, {}, 0, true)
+      from = px + pierW
+    }
+    b.ground('sea', from, top, right - from, bottom - top, true)
+  }
+
+/** 貨櫃場與吊臂。 */
+export const cargo: Fill = (b, r) => {
+  b.ground('plaza', r.x - 6, r.y, r.w + 12, r.h, true)
+  b.put('hall', r.x + 20, r.y + 6, Math.min(r.w - 40, 620), 330, {t: '海港倉庫', c: 1})
+  if (r.w > 900) b.put('crane', r.x + r.w - 260, r.y + 20, 240, 400)
+  for (let row = 0; row < 3; row++)
+    for (let k = 0; k * 262 < r.w - 250; k++)
+      if (b.rnd() < 0.82) b.tryPut('container', r.x + 16 + k * 262, r.y + 440 + row * 134, {c: b.int(0, 4)}, 0, true)
+      else b.line('barrel', r.x + 40 + k * 262, r.y + 470 + row * 134, 3, 52)
+}
+
+/** 燈塔廣場。 */
+export const lighthousePark: Fill = (b, r) => {
+  const cx = r.x + r.w / 2
+  b.ground('plaza', cx - 270, r.y + 40, 540, r.h - 60, true)
+  b.ground('path', r.x - 16, r.y + r.h * 0.6, r.w + 32, 64, true)
+  b.put('lighthouse', cx - 95, r.y + 60, 190, 430)
+  for (const s of [-1, 1]) {
+    b.tryPut('bench', cx + s * 180 - 40, r.y + 300, {}, 0, true)
+    b.tryPut('lamp', cx + s * 230 - 20, r.y + 380, {}, 0, true)
+    b.tryPut('table', cx + s * 170 - 50, r.y + 610, {c: b.int(0, 3)}, 0, true)
+  }
+  b.put('sign', cx - 105, r.y + 600, 210, 120, {t: '海角燈塔', c: 2})
+}
+
+/** 滑冰場。 */
+export const iceRink: Fill = (b, r) => {
+  const w = Math.min(r.w - 60, 900)
+  const x = r.x + (r.w - w) / 2
+  b.ground('rink', x, r.y + 150, w, r.h - 280, true)
+  b.ground('path', r.x - 16, r.y + r.h - 116, r.w + 32, 64, true)
+  b.put('sign', x + w / 2 - 110, r.y + 14, 220, 122, {t: '星空滑冰場', c: 2})
+  b.line('skirack', x + 40, r.y + 40, 3, 116)
+  b.line('bench', x + w - 340, r.y + 80, 3, 104)
+  b.tryPut('snowman', x + w / 2 - 42, r.y + 350, {}, 0, true)
+}
+
+/** 溫泉旅館。 */
+export const onsen: Fill = (b, r) => {
+  const w = Math.min(r.w - 60, 720)
+  const cx = r.x + r.w / 2
+  b.ground('plaza', r.x - 6, r.y + 330, r.w + 12, r.h - 330, true)
+  b.put('hall', cx - w / 2, r.y + 10, w, 340, {t: '溫泉旅館', c: 3})
+  const n = Math.max(2, Math.floor(r.w / 400))
+  for (let k = 0; k < n; k++) b.tryPut('hotspring', r.x + (r.w * (k + 0.5)) / n - 150, r.y + 430, {w: 300, h: 210}, 0, true)
+  b.line('lamp', r.x + 30, r.y + 640, n + 1, (r.w - 100) / n)
+  b.line('bench', r.x + 110, r.y + 730, n, (r.w - 100) / n)
+}
+
+/** 伐木場：木屋、木堆與營火。 */
+export const lumberyard: Fill = (b, r) => {
+  b.houseRow({x: r.x, y: r.y, w: r.w, h: 370})
+  b.ground('plaza', r.x - 6, r.y + 384, r.w + 12, r.h - 390, true)
+  for (let row = 0; row < 3; row++)
+    for (let k = 0; k * 200 < r.w - 180; k++) {
+      const kind = b.pick(['logpile', 'logpile', 'logpile', 'campfire', 'skirack', 'snowman'] as const)
+      b.tryPut(kind, r.x + 30 + k * 200 + (row % 2) * 40, r.y + 420 + row * 142, {}, 0, true)
+    }
+}

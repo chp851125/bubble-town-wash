@@ -3,7 +3,7 @@ import {BALANCE} from '../src/config/balance'
 import {isFree} from '../src/core/movement'
 import {ZONE_COLS, ZONE_ROWS} from '../src/core/town'
 import {World} from '../src/core/world'
-import {FLOWER_TOWN} from '../src/towns/flower'
+import {TOWNS} from '../src/towns'
 
 const STEP = 10
 
@@ -40,7 +40,7 @@ function walkable(w: World) {
   return {seen, cols, rows}
 }
 
-describe.each([FLOWER_TOWN])('$name', town => {
+describe.each(TOWNS)('$name', town => {
   const w = new World(town)
 
   it('有 8 個分區、每區都有名字、污垢與多棟建築', () => {

@@ -11,7 +11,7 @@ export interface TransportHandlers {
 /** 連線層介面；測試用假的實作即可驗證房間流程。 */
 export interface Transport {
   send(msg: object, to?: string): void
-  sendBinary(data: Uint8Array, meta: object, to: string): void
+  sendBinary(data: Uint8Array, meta: object, to?: string): void
   leave(): Promise<void>
 }
 

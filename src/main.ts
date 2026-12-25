@@ -6,7 +6,7 @@ import {CLOSE_TEXT, Session} from './net/session'
 import type {RoomConfig} from './net/transport'
 import {connectTrystero} from './net/trysteroTransport'
 import {WorldScene} from './render/worldScene'
-import {FLOWER_TOWN} from './towns/flower'
+import {TOWNS} from './towns'
 import {Hud} from './ui/hud'
 import {Menu} from './ui/menu'
 import './ui/style.css'
@@ -37,7 +37,11 @@ const menu = new Menu({
   onStart: start,
   onCancel: () => session?.leave()
 })
-const hud = new Hud(() => session?.leave())
+let current: Coop | null = null
+const hud = new Hud(
+  () => session?.leave(),
+  (id, restart) => void current?.travel(id, restart)
+)
 document.body.append(hud.root, menu.root)
 
 function start(isHost: boolean, config: RoomConfig) {
@@ -64,8 +68,10 @@ function start(isHost: boolean, config: RoomConfig) {
   })
   session = s
 
-  const coop: Coop = new Coop(s, FLOWER_TOWN, id => (id === FLOWER_TOWN.id ? FLOWER_TOWN : undefined), {
+  const coop: Coop = new Coop(s, TOWNS[0], TOWNS, {
     onWorld: world => {
+      hud.toast(`抵達 ${world.town.name}`)
+      hud.towns.update(coop, s.isHost)
       if (game.scene.isActive('world')) (game.scene.getScene('world') as WorldScene).loadWorld(world)
     },
     onZonesDone: zones => {
@@ -73,8 +79,18 @@ function start(isHost: boolean, config: RoomConfig) {
         hud.toast(`${coop.world.town.zoneNames[z]} 洗乾淨了！`)
         if (game.scene.isActive('world')) (game.scene.getScene('world') as WorldScene).celebrateZone(z)
       }
+    },
+    onShared: () => hud.towns.update(coop, s.isHost),
+    onTownDone: town => {
+      const next = TOWNS[TOWNS.indexOf(town) + 1]
+      hud.toast(next ? `${town.name} 全部洗乾淨！${next.name} 解鎖了` : `${town.name} 全部洗乾淨！三座城鎮都亮晶晶了`)
+      hud.towns.update(coop, s.isHost)
+      hud.towns.open()
     }
   })
+  current = coop
+  // 只在本機開發時提供，方便自動化測試直接操作遊戲狀態
+  if (import.meta.env.DEV) Object.assign(window, {btw: {coop, session: s}})
   const stopTicker = startTicker(50, () => coop.tick(performance.now()))
 
   /** 加入者要等收到房主目前狀態後才進場。 */
@@ -85,11 +101,13 @@ function start(isHost: boolean, config: RoomConfig) {
     hud.root.hidden = false
     hud.setRoom(config.roomId)
     hud.setRoster(s.roster, s.slot)
+    hud.towns.update(coop, isHost)
     game.scene.start('world', {hud, coop})
   }
   const exit = (message: string) => {
     stopTicker()
     session = null
+    current = null
     game.scene.stop('world')
     hud.root.hidden = true
     menu.show(message)

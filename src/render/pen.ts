@@ -23,7 +23,11 @@ const SHADE = '#35437a'
 
 /** 日系動畫背景風的畫筆：左上暖光、右下冷影，描邊用同色系深色細線。 */
 export class Pen {
-  constructor(readonly c: Ctx) {
+  constructor(
+    readonly c: Ctx,
+    /** 雪山村的物件會多畫一層積雪 */
+    readonly snowy = false
+  ) {
     c.lineJoin = c.lineCap = 'round'
   }
 
