@@ -4,7 +4,10 @@ import type {Rect} from './geometry'
 export const Surface = {None: 0, Road: 1, Wall: 2, Roof: 3, Vehicle: 4, Fountain: 5, Sign: 6} as const
 export type SurfaceId = (typeof Surface)[keyof typeof Surface]
 
-export type ItemKind = 'road' | 'plaza' | 'house' | 'car' | 'fountain' | 'sign' | 'tree' | 'flowers'
+export type ItemKind =
+  | 'road' | 'cross' | 'plaza' | 'path' | 'flowers' | 'pond'
+  | 'house' | 'shop' | 'car' | 'fountain' | 'sign'
+  | 'tree' | 'bush' | 'fence' | 'lamp' | 'bench' | 'mailbox'
 
 export interface Item extends Rect {
   k: ItemKind
@@ -17,6 +20,8 @@ export interface Item extends Rect {
 export interface DirtShape extends Rect {
   s: SurfaceId
   ellipse?: boolean
+  /** 梯形屋頂：最上緣左右各內縮的像素 */
+  taper?: number
 }
 
 interface ItemRule {
@@ -27,27 +32,40 @@ interface ItemRule {
 }
 
 /** 房子的屋頂佔總高的比例 */
-export const ROOF_RATIO = 0.66
+export const ROOF_RATIO = 0.6
+export const ROOF_TAPER = 26
 
 const inset = (i: Rect, l: number, t = l, r = l, b = t): Rect => ({x: i.x + l, y: i.y + t, w: i.w - l - r, h: i.h - t - b})
 const full = (s: SurfaceId, ellipse = false) => (i: Item): DirtShape[] => [{...inset(i, 0), s, ellipse}]
 
+/** 房屋類共用：下方牆面加上方梯形屋頂。 */
+const building: ItemRule = {
+  solid: i => inset(i, 10, 30, 10, 6),
+  dirt: i => {
+    const roof = i.h * ROOF_RATIO
+    return [
+      {x: i.x + 16, y: i.y + roof, w: i.w - 32, h: i.h - roof - 8, s: Surface.Wall},
+      {x: i.x + 4, y: i.y + 14, w: i.w - 8, h: roof - 14, s: Surface.Roof, taper: ROOF_TAPER}
+    ]
+  }
+}
+
 export const ITEM_RULES: Record<ItemKind, ItemRule> = {
   road: {ground: true, dirt: full(Surface.Road)},
+  cross: {ground: true, dirt: full(Surface.Road)},
   plaza: {ground: true, dirt: full(Surface.Road)},
-  flowers: {ground: true},
-  house: {
-    solid: i => inset(i, 6, 24, 6, 4),
-    dirt: i => {
-      const roof = i.h * ROOF_RATIO
-      return [
-        {x: i.x + 12, y: i.y + roof - 8, w: i.w - 24, h: i.h - roof + 6, s: Surface.Wall},
-        {x: i.x + 4, y: i.y + 4, w: i.w - 8, h: roof - 8, s: Surface.Roof}
-      ]
-    }
-  },
-  car: {solid: i => inset(i, 4, 20, 4, 6), dirt: i => [{...inset(i, 6, 6, 6, 12), s: Surface.Vehicle}]},
-  fountain: {solid: i => inset(i, 8, i.h * 0.4, 8, 6), dirt: i => [{...inset(i, 4, i.h * 0.34, 4, 4), s: Surface.Fountain, ellipse: true}]},
-  sign: {solid: i => inset(i, 10, i.h * 0.6, 10, 2), dirt: i => [{x: i.x + 3, y: i.y + 3, w: i.w - 6, h: i.h * 0.52, s: Surface.Sign}]},
-  tree: {solid: i => inset(i, i.w * 0.22, i.h * 0.45, i.w * 0.22, 4), dirt: full(Surface.None, true)}
+  path: {ground: true, dirt: full(Surface.Road)},
+  flowers: {ground: true, dirt: full(Surface.None)},
+  pond: {ground: true, solid: i => inset(i, i.w * 0.14, i.h * 0.16), dirt: full(Surface.None, true)},
+  house: building,
+  shop: building,
+  car: {solid: i => inset(i, 4, 24, 4, 8), dirt: i => [{...inset(i, 6, 8, 6, 14), s: Surface.Vehicle}]},
+  fountain: {solid: i => inset(i, 10, i.h * 0.42, 10, 8), dirt: i => [{...inset(i, 4, i.h * 0.38, 4, 4), s: Surface.Fountain, ellipse: true}]},
+  sign: {solid: i => inset(i, 10, i.h * 0.62, 10, 4), dirt: i => [{x: i.x + 3, y: i.y + 3, w: i.w - 6, h: i.h * 0.52, s: Surface.Sign}]},
+  tree: {solid: i => inset(i, i.w * 0.24, i.h * 0.5, i.w * 0.24, 6), dirt: full(Surface.None, true)},
+  bush: {solid: i => inset(i, 6, i.h * 0.45, 6, 4), dirt: full(Surface.None, true)},
+  fence: {solid: i => inset(i, 0, i.h * 0.6, 0, 2), dirt: full(Surface.None)},
+  lamp: {solid: i => ({x: i.x + i.w / 2 - 7, y: i.y + i.h - 14, w: 14, h: 12})},
+  bench: {solid: i => inset(i, 2, i.h * 0.5, 2, 4), dirt: full(Surface.None)},
+  mailbox: {solid: i => inset(i, 4, i.h * 0.6, 4, 2), dirt: full(Surface.None)}
 }

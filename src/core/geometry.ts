@@ -26,8 +26,10 @@ export function hash(x: number, y: number, seed = 0): number {
 export function noise(x: number, y: number, scale: number, seed = 0): number {
   const gx = Math.floor(x / scale)
   const gy = Math.floor(y / scale)
-  const u = x / scale - gx
-  const v = y / scale - gy
+  const fx = x / scale - gx
+  const fy = y / scale - gy
+  const u = fx * fx * (3 - 2 * fx)
+  const v = fy * fy * (3 - 2 * fy)
   const top = hash(gx, gy, seed) * (1 - u) + hash(gx + 1, gy, seed) * u
   const bottom = hash(gx, gy + 1, seed) * (1 - u) + hash(gx + 1, gy + 1, seed) * u
   return top * (1 - v) + bottom * v

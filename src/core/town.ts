@@ -6,7 +6,10 @@ export interface ToughSpot extends Point {
   r: number
 }
 
+export type Theme = 'flower' | 'harbor' | 'snow'
+
 export interface TownDef {
+  theme: Theme
   id: string
   name: string
   cols: number
@@ -65,6 +68,11 @@ export function buildZones(town: TownDef): ZoneGrid[] {
             const ex = ((x + 0.5) * cell - d.x - d.w / 2) / (d.w / 2)
             const ey = ((y + 0.5) * cell - d.y - d.h / 2) / (d.h / 2)
             if (ex * ex + ey * ey > 1) continue
+          }
+          if (d.taper) {
+            const side = d.taper * (1 - ((y + 0.5) * cell - d.y) / d.h)
+            const px = (x + 0.5) * cell
+            if (px < d.x + side || px > d.x + d.w - side) continue
           }
           surface[y * cols + x] = d.s
         }
