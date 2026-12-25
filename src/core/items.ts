@@ -8,6 +8,8 @@ export type ItemKind =
   | 'road' | 'cross' | 'plaza' | 'path' | 'flowers' | 'pond'
   | 'house' | 'shop' | 'car' | 'fountain' | 'sign'
   | 'stall' | 'laundry' | 'slide' | 'swing' | 'table' | 'veg' | 'clock' | 'busstop' | 'crate' | 'statue' | 'hall'
+  | 'sea' | 'pier' | 'boat' | 'lighthouse' | 'container' | 'barrel' | 'palm' | 'fishrack' | 'crane'
+  | 'rink' | 'hotspring' | 'pine' | 'snowman' | 'logpile' | 'skirack' | 'campfire'
   | 'tree' | 'bush' | 'fence' | 'lamp' | 'bench' | 'mailbox'
 
 export interface Item extends Rect {
@@ -79,5 +81,21 @@ export const ITEM_RULES: Record<ItemKind, ItemRule> = {
   swing: {solid: i => inset(i, 4, i.h * 0.6, 4, 4), dirt: full(Surface.None)},
   table: {solid: i => inset(i, 16, i.h * 0.5, 16, 6), dirt: full(Surface.None, true)},
   veg: {ground: true, dirt: full(Surface.None)},
-  crate: {solid: i => inset(i, 2, i.h * 0.4, 2, 2), dirt: full(Surface.None)}
+  crate: {solid: i => inset(i, 2, i.h * 0.4, 2, 2), dirt: full(Surface.None)},
+  sea: {ground: true, solid: i => inset(i, 0)},
+  pier: {ground: true, dirt: full(Surface.Road)},
+  boat: {solid: i => inset(i, 8, i.h * 0.5, 8, 8), dirt: i => [{x: i.x + 12, y: i.y + i.h * 0.5, w: i.w - 24, h: i.h * 0.36, s: Surface.Vehicle}]},
+  lighthouse: {solid: i => inset(i, 6, i.h * 0.7, 6, 6), dirt: i => [{x: i.x + 26, y: i.y + 92, w: i.w - 52, h: i.h - 112, s: Surface.Wall}]},
+  container: {solid: i => inset(i, 4, i.h * 0.35, 4, 4), dirt: i => [{...inset(i, 6, 8, 6, 8), s: Surface.Vehicle}]},
+  crane: {solid: i => inset(i, i.w * 0.2, i.h * 0.82, i.w * 0.2, 4), dirt: i => [{x: i.x + i.w * 0.2, y: i.y + i.h * 0.78, w: i.w * 0.6, h: i.h * 0.18, s: Surface.Vehicle}]},
+  barrel: {solid: i => inset(i, 4, i.h * 0.5, 4, 2), dirt: full(Surface.None)},
+  palm: {solid: i => inset(i, i.w * 0.36, i.h * 0.75, i.w * 0.36, 4), dirt: i => [{x: i.x + i.w * 0.1, y: i.y + 6, w: i.w * 0.8, h: i.h * 0.5, s: Surface.None, ellipse: true}]},
+  fishrack: {solid: i => inset(i, 4, i.h * 0.6, 4, 4), dirt: full(Surface.None)},
+  rink: {ground: true, dirt: full(Surface.Road)},
+  hotspring: {ground: true, solid: i => inset(i, i.w * 0.12, i.h * 0.14), dirt: full(Surface.None, true)},
+  pine: {solid: i => inset(i, i.w * 0.25, i.h * 0.62, i.w * 0.25, 6), dirt: i => [{...inset(i, i.w * 0.14, 6), s: Surface.None, ellipse: true}]},
+  snowman: {solid: i => inset(i, 8, i.h * 0.55, 8, 4), dirt: full(Surface.None, true)},
+  logpile: {solid: i => inset(i, 2, i.h * 0.4, 2, 4), dirt: full(Surface.None)},
+  skirack: {solid: i => inset(i, 2, i.h * 0.7, 2, 4), dirt: full(Surface.None)},
+  campfire: {solid: i => inset(i, 8, i.h * 0.4, 8, 6), dirt: full(Surface.None, true)}
 }

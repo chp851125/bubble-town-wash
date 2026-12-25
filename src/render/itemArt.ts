@@ -87,7 +87,21 @@ const plaza: Draw = (p, i) => {
 }
 const path: Draw = (p, i) => paving(p, i, '#d6c4a4', 34, 24, 10)
 
+/** 雪地花圃：覆雪的常綠灌木與紅莓果。 */
+const berries: Draw = (p, i) => {
+  p.rr(i.x, i.y, i.w, i.h, 12, '#8a6446')
+  p.rr(i.x + 5, i.y + 5, i.w - 10, i.h - 10, 8, '#eef4f8', 0)
+  for (let x = i.x + 17; x < i.x + i.w - 12; x += 24)
+    for (let y = i.y + 15; y < i.y + i.h - 8; y += 22) {
+      p.el(x, y, 11, 8, '#4f8060', 2)
+      p.el(x - 2, y - 4, 7, 3.5, '#ffffff', 0)
+      p.el(x + 4, y + 2, 2.8, 2.8, '#d4453f', 0)
+      p.el(x - 5, y + 3, 2.8, 2.8, '#d4453f', 0)
+    }
+}
+
 const flowers: Draw = (p, i) => {
+  if (p.snowy) return berries(p, i)
   p.rr(i.x, i.y, i.w, i.h, 12, '#8a6446')
   p.rr(i.x + 5, i.y + 5, i.w - 10, i.h - 10, 8, '#6f9f4c', 0)
   const cols = Math.floor((i.w - 14) / 17)
@@ -161,6 +175,10 @@ function roofShape(p: Pen, i: Item, color: string) {
   p.shadow(x + w / 2, y + 22, w * 0.3, 3)
   p.rr(x + t - 4, y + 7, w - t * 2 + 8, 13, 6, tone(color, -0.13), 3)
   p.rr(x - 1, bottom - 5, w + 2, 11, 5, '#ffffff', 3)
+  if (p.snowy) {
+    snowCap(p, x + t - 6, y + 10, w - t * 2 + 12, 26)
+    snowCap(p, x - 2, bottom - 8, w + 4, 13)
+  }
 }
 
 function wallShape(p: Pen, i: Item, color: string, brick: boolean) {
@@ -183,12 +201,31 @@ function wallShape(p: Pen, i: Item, color: string, brick: boolean) {
   return {top, bottom, x, w}
 }
 
+/** 積雪：上緣平、下緣一坨一坨垂下來。 */
+function snowCap(p: Pen, x: number, y: number, w: number, depth: number) {
+  const {c} = p
+  const n = Math.max(2, Math.round(w / 26))
+  const step = w / n
+  c.beginPath()
+  c.moveTo(x, y + 4)
+  c.quadraticCurveTo(x, y - 7, x + 10, y - 7)
+  c.lineTo(x + w - 10, y - 7)
+  c.quadraticCurveTo(x + w, y - 7, x + w, y + 4)
+  for (let k = n; k > 0; k--) {
+    const d = depth * (0.55 + p.rnd(k + x, y, 71) * 0.6)
+    c.quadraticCurveTo(x + (k - 0.5) * step, y + d * 1.7, x + (k - 1) * step, y + 4)
+  }
+  c.closePath()
+  p.paint('#f4f8fb', 2.5, [x, y - 7, w, depth])
+}
+
 function chimney(p: Pen, x: number, y: number) {
   p.rr(x, y, 28, 46, 4, '#c98a6c')
   p.stroke([x + 3, y + 20, x + 25, y + 20], '#b86c55', 2)
   p.stroke([x + 3, y + 31, x + 25, y + 31], '#b86c55', 2)
   p.stroke([x + 14, y + 20, x + 14, y + 31], '#b86c55', 2)
   p.rr(x - 4, y - 5, 36, 11, 4, STONE, 3)
+  if (p.snowy) snowCap(p, x - 5, y - 6, 38, 8)
 }
 
 function dormer(p: Pen, cx: number, bottom: number, wall: string, roof: string) {
@@ -376,7 +413,8 @@ const bush: Draw = (p, i) => {
     circles.push([cx, y + h - r - 6, r], [cx + r * 0.3, y + h * 0.42 - (k % 2) * 4, r * 0.88])
   }
   p.foliage(circles.filter(c => c[0] + c[2] < x + w), '#5b9a4c')
-  for (let k = 0; k < w / 15; k++) p.flower(x + 14 + p.rnd(k, x, 7) * (w - 28), y + h * 0.35 + p.rnd(k, y, 8) * h * 0.4, pick(PETALS, k + (x | 0)), 0.7)
+  if (p.snowy) snowCap(p, x + 12, y + h * 0.26, w - 24, 9)
+  else for (let k = 0; k < w / 15; k++) p.flower(x + 14 + p.rnd(k, x, 7) * (w - 28), y + h * 0.35 + p.rnd(k, y, 8) * h * 0.4, pick(PETALS, k + (x | 0)), 0.7)
 }
 
 const fence: Draw = (p, i) => {
@@ -386,7 +424,8 @@ const fence: Draw = (p, i) => {
   const n = Math.max(2, Math.round(w / 19))
   for (let k = 0; k <= n; k++) {
     const px = x + ((w - 11) * k) / n
-    p.poly([px, y + h - 3, px, y + 10, px + 5.5, y + 2, px + 11, y + 10, px + 11, y + h - 3], '#ffffff', 2.5)
+    p.poly([px, y + h - 3, px, y + 10, px + 5.5, y + 2, px + 11, y + 10, px + 11, y + h - 3], p.snowy ? '#a87a50' : '#ffffff', 2.5)
+    if (p.snowy) p.el(px + 5.5, y + 5, 7, 5, '#f4f8fb', 1.5)
   }
 }
 
@@ -579,4 +618,244 @@ const crate: Draw = (p, i) => {
   for (let k = 0; k * 12 < w - 16; k++) p.el(x + 11 + k * 12, y + h * 0.28, 7, 6, pick(['#d4553f', '#e58a3a', '#7dab68', '#e8b84a'], (i.c ?? 0) + (k % 2)), 2)
 }
 
-export const ITEM_ART: Record<ItemKind, Draw> = {road, cross, plaza, path, flowers, pond, house, shop, car, fountain, sign, tree, bush, fence, lamp, bench, mailbox, hall, clock, statue, busstop, stall, laundry, slide, swing, table, veg, crate}
+const sea: Draw = (p, i) => {
+  p.rr(i.x, i.y, i.w, i.h, 0, '#4f9fc4', 0)
+  p.clip(() => {
+    for (let gy = Math.floor(i.y / 46); gy <= (i.y + i.h) / 46; gy++)
+      for (let gx = Math.floor(i.x / 110) - 1; gx <= (i.x + i.w) / 110; gx++) {
+        const x = (gx + p.rnd(gx, gy, 81)) * 110
+        const y = (gy + p.rnd(gx, gy, 82)) * 46
+        const v = p.rnd(gx, gy, 83)
+        if (v < 0.35) p.glow(x, y, 120, 40, '#6fbbd8', 0.6)
+        p.stroke([x, y, x + 12, y - 5, x + 24, y, x + 36, y - 5, x + 48, y], v > 0.5 ? '#bfe4ef' : '#3a86ad', 2.5)
+      }
+  })
+}
+
+/** 岸邊的白色浪花由木棧道與海的交界呈現。 */
+const pier: Draw = (p, i) => {
+  p.rr(i.x, i.y, i.w, i.h, 0, '#b98a5e')
+  const flat = i.w > i.h
+  const len = flat ? i.w : i.h
+  for (let d = 0, k = 0; d < len; d += 20, k++) {
+    const v = p.rnd(k, i.x + i.y, 6)
+    const c = v > 0.7 ? '#cba077' : v < 0.25 ? '#a5784f' : '#b98a5e'
+    if (flat) p.rr(i.x + d, i.y + 2, 18, i.h - 4, 2, c, 1.5)
+    else p.rr(i.x + 2, i.y + d, i.w - 4, 18, 2, c, 1.5)
+  }
+  if (!flat) for (let y = i.y + 60; y < i.y + i.h; y += 150) for (const x of [i.x + 2, i.x + i.w - 14]) {
+    p.rr(x, y, 12, 26, 4, '#7c5636', 3)
+    p.el(x + 6, y + 2, 6, 4, '#d9d4ca', 2)
+  }
+}
+
+const boat: Draw = (p, i) => {
+  const {x, y, w, h} = i
+  const color = pick(['#d4654f', '#5a8fb8', '#e8b84a', '#6f9f62', '#f3efe4'], i.c)
+  p.el(x + w / 2, y + h - 8, w / 2 + 4, 12, '#bfe4ef', 0)
+  p.stroke([x + w * 0.42, y + h * 0.5, x + w * 0.42, y], LINE, 7)
+  p.poly([x + w * 0.45, y + 4, x + w * 0.45, y + h * 0.42, x + w * 0.86, y + h * 0.42], '#fffaf0')
+  p.poly([x + w * 0.39, y + 10, x + w * 0.39, y + h * 0.42, x + w * 0.14, y + h * 0.42], tone(color, 0.35))
+  p.poly([x + 4, y + h * 0.5, x + w - 2, y + h * 0.46, x + w * 0.84, y + h - 8, x + w * 0.17, y + h - 8], color)
+  p.stroke([x + 14, y + h * 0.62, x + w * 0.92, y + h * 0.59], '#fffaf0', 6)
+  for (const q of [0.34, 0.5, 0.66]) p.el(x + w * q, y + h * 0.76, 6, 6, GLASS, 2.5)
+}
+
+const lighthouse: Draw = (p, i) => {
+  const {x, y, w, h} = i
+  const cx = x + w / 2
+  const b = y + h - 8
+  p.shadow(cx + 8, b, w * 0.52, 16)
+  p.el(cx, b - 6, w * 0.5, 16, STONE)
+  const half = (t: number) => w * (0.2 + 0.17 * t)
+  p.poly([cx - half(0), y + 86, cx + half(0), y + 86, cx + half(1), b - 6, cx - half(1), b - 6], '#f7f1e2')
+  p.clip(() => {
+    const step = (h - 90) / 7
+    for (let k = 0; k < 7; k += 2) p.rr(x, y + 100 + k * step, w, step, 0, '#c9584a', 0)
+    p.rr(cx + w * 0.14, y, w, h, 0, 'rgba(40,50,95,.2)', 0)
+  })
+  p.rr(cx - w * 0.28, y + 78, w * 0.56, 12, 4, STONE)
+  p.rr(cx - w * 0.16, y + 36, w * 0.32, 44, 3, '#fff0a0')
+  p.stroke([cx, y + 38, cx, y + 78], LINE, 4)
+  p.poly([cx - w * 0.23, y + 38, cx, y + 4, cx + w * 0.23, y + 38], '#a8523f')
+  p.el(cx, y + 58, 70, 46, 'rgba(255,240,160,.22)', 0)
+  p.rr(cx - 18, b - 60, 36, 54, [18, 18, 0, 0], '#557fa6')
+  for (const q of [0.4, 0.62]) p.rr(cx - 9, y + h * q, 18, 26, [9, 9, 2, 2], GLASS, 3)
+}
+
+const container: Draw = (p, i) => {
+  const {x, y, w, h} = i
+  const color = pick(['#c9584a', '#4f7aa3', '#d99c48', '#5d8a6a', '#8f86a8'], i.c)
+  p.shadow(x + w / 2 + 4, y + h - 4, w / 2, 10)
+  p.rr(x + 2, y + 2, w - 4, h * 0.36, 2, tone(color, 0.18))
+  p.rr(x + 2, y + h * 0.36, w - 4, h * 0.6, 2, color)
+  for (let k = 12; k < w - 60; k += 13) p.stroke([x + k, y + h * 0.4, x + k, y + h * 0.92], tone(color, -0.25), 3)
+  p.rr(x + w - 54, y + h * 0.4, 22, h * 0.52, 1, tone(color, -0.08), 2.5)
+  p.rr(x + w - 30, y + h * 0.4, 22, h * 0.52, 1, tone(color, -0.08), 2.5)
+}
+
+const crane: Draw = (p, i) => {
+  const {x, y, w, h} = i
+  p.shadow(x + w / 2, y + h - 6, w * 0.36, 11)
+  const m = x + w * 0.42
+  const beam = (pts: number[]) => p.stroke(pts, '#c98b2e', 11)
+  beam([m - 20, y + h * 0.8, m - 20, y + 60])
+  beam([m + 20, y + h * 0.8, m + 20, y + 60])
+  for (let k = 0; k < 7; k++) p.stroke([m - 20, y + 70 + k * ((h * 0.8 - 70) / 7), m + 20, y + 70 + (k + 1) * ((h * 0.8 - 70) / 7)], '#c98b2e', 5)
+  beam([x + 6, y + 60, x + w - 6, y + 40])
+  p.stroke([m, y + 10, x + 10, y + 58], LINE, 4)
+  p.stroke([m, y + 10, x + w - 20, y + 42], LINE, 4)
+  p.stroke([x + w - 22, y + 42, x + w - 22, y + h * 0.45], LINE, 4)
+  p.rr(x + w - 40, y + h * 0.45, 36, 26, 2, WOOD, 3)
+  p.rr(m - 26, y + 52, 52, 42, 4, '#e8b84a')
+  p.rr(m - 14, y + 60, 28, 18, 2, GLASS, 2)
+  p.rr(x + w * 0.2, y + h * 0.78, w * 0.6, h * 0.18, 4, '#8a8784')
+}
+
+const barrel: Draw = (p, i) => {
+  const {x, y, w, h} = i
+  p.shadow(x + w / 2, y + h - 3, w / 2, 5)
+  p.rr(x + 3, y + 8, w - 6, h - 10, [8, 8, 9, 9], '#a5714a')
+  for (const q of [0.38, 0.72]) p.stroke([x + 4, y + h * q, x + w - 4, y + h * q], '#5f6266', 5)
+  p.el(x + w / 2, y + 9, w / 2 - 4, 7, '#c49a6c', 2.5)
+}
+
+const palm: Draw = (p, i) => {
+  const cx = i.x + i.w / 2
+  const base = i.y + i.h - 8
+  const tx = cx + i.w * 0.06
+  const ty = i.y + i.h * 0.3
+  p.shadow(cx + 4, base, i.w * 0.3, 8)
+  p.poly([cx - 13, base + 3, tx - 7, ty, tx + 7, ty, cx + 12, base + 3], '#a5794f')
+  for (let k = 1; k < 7; k++) p.stroke([cx - 9, base - (k * (base - ty)) / 7, cx + 10, base - (k * (base - ty)) / 7 - 3], '#7c5636', 2.5)
+  for (const [a, len, light] of [[2.6, 0.5, 0], [0.5, 0.5, 0], [3.4, 0.52, 1], [-0.3, 0.52, 1], [4.1, 0.42, 1], [5.3, 0.42, 1], [1.6, 0.36, 0]] as const) {
+    const L = i.w * len
+    const ex = tx + Math.cos(a) * L
+    const ey = ty + Math.sin(a) * L * 0.62 + 16
+    const mx = tx + Math.cos(a) * L * 0.6
+    const my = ty + Math.sin(a) * L * 0.7 - 14
+    const color = light ? '#7dae4c' : '#4f8540'
+    for (let t = 0.12; t < 1; t += 0.085) {
+      const u = 1 - t
+      const x = u * u * tx + 2 * u * t * mx + t * t * ex
+      const y = u * u * ty + 2 * u * t * my + t * t * ey
+      p.stroke([x, y, x + Math.cos(a) * 5 - 5, y + 19 * (1.1 - t)], color, 5)
+      p.stroke([x, y, x + Math.cos(a) * 5 + 5, y + 15 * (1.1 - t)], tone(color, 0.14), 4)
+    }
+    p.curve(tx, ty, mx, my, ex, ey, tone(color, -0.2), 3)
+  }
+  for (const d of [-8, 4]) p.el(tx + d, ty + 5, 7, 7, '#8a5a3a', 2.5)
+}
+
+const fishrack: Draw = (p, i) => {
+  const {x, y, w, h} = i
+  for (const q of [4, w - 11]) p.rr(x + q, y + 4, 7, h - 8, 2, '#8a6446', 2.5)
+  for (const q of [0.12, 0.46]) {
+    p.stroke([x + 4, y + h * q + 6, x + w - 4, y + h * q + 6], '#8a6446', 5)
+    for (let k = 0; k * 19 < w - 34; k++) {
+      const fx = x + 21 + k * 19
+      const fy = y + h * q + 21
+      p.poly([fx, fy + 9, fx - 6, fy + 17, fx + 6, fy + 17], '#7f9fb0', 1.5)
+      p.el(fx, fy, 6, 12, k % 2 ? '#9fb8c4' : '#d9a08a', 2)
+    }
+  }
+}
+
+const rink: Draw = (p, i) => {
+  p.rr(i.x, i.y, i.w, i.h, 90, '#f4f8fb')
+  p.rr(i.x + 16, i.y + 16, i.w - 32, i.h - 32, 76, '#b9dcec')
+  p.clip(() => {
+    for (let k = 0; k < (i.w * i.h) / 9000; k++) {
+      const x = i.x + p.rnd(k, i.x, 1) * i.w
+      const y = i.y + p.rnd(k, i.y, 2) * i.h
+      if (k % 3) p.arc(x, y, 30 + p.rnd(k, 3) * 60, p.rnd(k, 4) * 6, p.rnd(k, 4) * 6 + 1.1, '#e6f4fa', 2.5)
+      else p.glow(x, y, 90, 40, '#d9eff8', 0.8)
+    }
+  })
+  p.outline(i.x + 40, i.y + 40, i.w - 80, i.h - 80, 56, '#d4655a', 4)
+}
+
+const hotspring: Draw = (p, i) => {
+  const cx = i.x + i.w / 2
+  const cy = i.y + i.h / 2
+  p.el(cx, cy, i.w / 2 - 6, i.h / 2 - 6, '#8f8a86')
+  p.el(cx, cy, i.w / 2 - 22, i.h / 2 - 19, '#6fbfc4', 3)
+  p.el(cx - 10, cy + 4, i.w / 2 - 46, i.h / 2 - 38, '#93d6d4', 0)
+  for (let k = 0; k < 18; k++) {
+    const a = (k / 18) * Math.PI * 2
+    const x = cx + Math.cos(a) * (i.w / 2 - 12)
+    const y = cy + Math.sin(a) * (i.h / 2 - 11)
+    p.el(x, y, 15 + p.rnd(k, i.x) * 5, 11, k % 2 ? '#9d9894' : '#7f7b78', 3)
+    p.el(x - 2, y - 6, 9, 4, '#f4f8fb', 0)
+  }
+  for (let k = 0; k < 5; k++) p.glow(cx + (k - 2) * i.w * 0.15, cy - 16 - (k % 2) * 22, 52, 34, '#ffffff', 0.55)
+}
+
+const pine: Draw = (p, i) => {
+  const cx = i.x + i.w / 2
+  const base = i.y + i.h - 10
+  p.shadow(cx + 5, base + 2, i.w * 0.36, 10)
+  p.rr(cx - 8, base - 26, 16, 28, 3, '#7c5636')
+  const top = i.y + 6
+  const H = base - 20 - top
+  for (let k = 3; k >= 0; k--) {
+    const y1 = top + H * (0.34 + k * 0.22)
+    const y0 = top + H * k * 0.19
+    const r = i.w * (0.2 + k * 0.095)
+    const pts = [cx, y0]
+    for (let s = 0; s <= 6; s++) pts.push(cx + r - (s * r) / 3, y1 + (s % 2 ? -7 : 4))
+    p.poly(pts, k % 2 ? '#3f7358' : '#488062')
+    p.poly([cx, y0, cx - r * 0.62, y0 + (y1 - y0) * 0.66, cx - r * 0.28, y0 + (y1 - y0) * 0.56, cx - 2, y0 + (y1 - y0) * 0.7, cx + r * 0.2, y0 + (y1 - y0) * 0.4], '#f4f8fb', 0)
+  }
+}
+
+const snowman: Draw = (p, i) => {
+  const cx = i.x + i.w / 2
+  const b = i.y + i.h
+  p.shadow(cx + 3, b - 5, i.w * 0.4, 7)
+  p.el(cx, b - 27, 27, 24, '#f7fafc', 3)
+  p.el(cx, b - 64, 20, 19, '#f7fafc', 3)
+  p.rr(cx - 19, b - 54, 38, 9, 4, '#c9584a', 2.5)
+  p.rr(cx + 6, b - 50, 9, 20, 3, '#c9584a', 2.5)
+  for (const d of [-6, 6]) p.el(cx + d, b - 68, 2.6, 2.6, LINE, 0)
+  p.poly([cx, b - 64, cx + 16, b - 61, cx, b - 59], '#e58a3a', 2)
+  p.rr(cx - 14, b - 98, 28, 17, 2, '#4a5a78', 3)
+  p.rr(cx - 21, b - 84, 42, 6, 2, '#4a5a78', 3)
+  p.stroke([cx - 24, b - 36, cx - 38, b - 52], '#7c5636', 4)
+  p.stroke([cx + 24, b - 36, cx + 38, b - 48], '#7c5636', 4)
+}
+
+const logpile: Draw = (p, i) => {
+  const {x, y, w, h} = i
+  p.shadow(x + w / 2, y + h - 4, w / 2, 7)
+  for (let r = 0; r < 3; r++)
+    for (let k = 0; k * 25 + r * 12.5 < w - 24 - r * 12; k++) {
+      const cx = x + 14 + r * 12.5 + k * 25
+      const cy = y + h - 16 - r * 20
+      p.el(cx, cy, 12, 12, '#a5714a', 3)
+      p.el(cx, cy, 8, 8, '#dcb98a', 1.5)
+      p.el(cx, cy, 3.5, 3.5, '#b98a5e', 1.2)
+    }
+  snowCap(p, x + 24, y + h - 68, w - 48, 9)
+}
+
+const skirack: Draw = (p, i) => {
+  const {x, y, w, h} = i
+  p.shadow(x + w / 2, y + h - 4, w / 2, 6)
+  for (let k = 0; k * 17 < w - 20; k++) p.rr(x + 8 + k * 17, y + 2 + (k % 2) * 6, 9, h - 14, [5, 5, 1, 1], pick(['#c9584a', '#4f7aa3', '#e8b84a', '#5d8a6a'], k + (x | 0)), 2.5)
+  p.rr(x, y + h * 0.5, w, 9, 3, WOOD, 3)
+  for (const q of [2, w - 9]) p.rr(x + q, y + h * 0.42, 7, h * 0.54, 2, '#7c5636', 2.5)
+}
+
+const campfire: Draw = (p, i) => {
+  const cx = i.x + i.w / 2
+  const b = i.y + i.h
+  p.el(cx, b - 34, i.w * 0.6, i.h * 0.5, 'rgba(255,190,90,.25)', 0)
+  for (let k = 0; k < 9; k++) p.el(cx + Math.cos(k * 0.7) * 34, b - 20 + Math.sin(k * 0.7) * 13, 9, 7, '#8f8a86', 2.5)
+  p.stroke([cx - 22, b - 14, cx + 22, b - 26], '#7c5636', 10)
+  p.stroke([cx + 22, b - 14, cx - 22, b - 26], '#8d6544', 10)
+  p.poly([cx - 18, b - 24, cx - 20, b - 48, cx - 9, b - 40, cx, b - 72, cx + 9, b - 42, cx + 20, b - 50, cx + 18, b - 24], '#e58a3a')
+  p.poly([cx - 9, b - 24, cx, b - 52, cx + 9, b - 24], '#f7d766', 0)
+}
+
+export const ITEM_ART: Record<ItemKind, Draw> = {road, cross, plaza, path, flowers, pond, house, shop, car, fountain, sign, tree, bush, fence, lamp, bench, mailbox, hall, clock, statue, busstop, stall, laundry, slide, swing, table, veg, crate, sea, pier, boat, lighthouse, container, barrel, palm, fishrack, crane, rink, hotspring, pine, snowman, logpile, skirack, campfire}

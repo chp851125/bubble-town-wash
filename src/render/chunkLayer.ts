@@ -134,7 +134,7 @@ export class ChunkLayer {
     c.save()
     c.translate(-ox, -oy)
     c.scale(k, k)
-    const p = new Pen(c)
+    const p = new Pen(c, this.world.town.theme === 'snow')
     const view = {x: ox / k, y: oy / k, w: CW / k, h: CH / k}
     drawGround(p, this.world.town.theme, view)
     const area = {x: view.x - BLEED, y: view.y - BLEED, w: view.w + BLEED * 2, h: view.h + BLEED * 2}
