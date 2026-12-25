@@ -9,7 +9,7 @@ import {WorldScene} from './render/worldScene'
 import {sound} from './audio/sound'
 import {newShared, UPGRADE_KINDS} from './core/progress'
 import {decodeSave, encodeSave, type GameSave} from './core/save'
-import {AutoSave, readSave} from './game/saveStore'
+import {AutoSave, clearSave} from './game/saveStore'
 import {TOWNS} from './towns'
 import {Hud} from './ui/hud'
 import {Menu} from './ui/menu'
@@ -156,24 +156,11 @@ function start(isHost: boolean, config: RoomConfig) {
     hud.root.hidden = true
     menu.show(message)
   }
-  if (isHost) void openHost()
-
-  /** 房主先讀回上次進度再進場。讀不出來時不啟用自動存檔，以免蓋掉原本的資料。 */
-  async function openHost() {
-    const code = readSave()
-    let damaged = false
-    if (code) {
-      try {
-        coop.load(await decodeSave(code, TOWNS))
-      } catch (e) {
-        console.error('存檔無法讀取', e)
-        damaged = true
-      }
-    }
-    if (session !== s) return
+  // 每個新房間都是新的一局，只保留最新這一房的進度
+  if (isHost) {
+    clearSave()
     enter()
-    if (damaged) hud.setBanner('上次的存檔讀不出來，這次的進度不會自動儲存。可到「存檔」匯入備份或重新開始')
-    else startAutoSave(coop)
+    startAutoSave(coop)
   }
 }
 

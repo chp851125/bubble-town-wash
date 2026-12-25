@@ -86,7 +86,7 @@ export class Menu {
     this.form.hidden = mode === null
     this.roomField.hidden = create
     this.title.textContent = this.okBtn.textContent = create ? '建立房間' : '加入房間'
-    this.tip.textContent = create ? `密碼自己訂（${PASSWORD_MIN}～${PASSWORD_MAX} 個字元）；房號會自動產生，進場後可以複製給朋友。` : '房號和密碼請向房主詢問。'
+    this.tip.textContent = create ? `密碼自己訂（${PASSWORD_MIN}～${PASSWORD_MAX} 個字元）；房號會自動產生，進場後可以複製給朋友。新房間是全新的一局，上一房的進度會刪除。` : '房號和密碼請向房主詢問。'
     this.setStatus('', false)
   }
 

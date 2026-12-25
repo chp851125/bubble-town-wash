@@ -3,11 +3,12 @@ import type {Coop} from './coop'
 
 const KEY = 'btw-save'
 
-export function readSave(): string | null {
+/** 建立新房間時丟掉上一房的自動存檔。 */
+export function clearSave() {
   try {
-    return localStorage.getItem(KEY)
+    localStorage.removeItem(KEY)
   } catch {
-    return null
+    /* 瀏覽器停用儲存時本來就沒有存檔 */
   }
 }
 
