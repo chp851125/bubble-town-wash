@@ -51,7 +51,7 @@ export const connectTrystero: Connect = ({roomId, password}, handlers) => {
   return {
     send: (msg, to) => void ready.then(r => quiet(r?.text.send(JSON.stringify(msg), to ? {target: to} : undefined))).catch(() => {}),
     sendBinary: (data, meta, to) =>
-      void ready.then(r => quiet(r?.binary.send(data, {target: to, metadata: meta as Record<string, number>}))).catch(() => {}),
+      void ready.then(r => quiet(r?.binary.send(data, {target: to ?? null, metadata: meta as Record<string, number>}))).catch(() => {}),
     leave: () => {
       closed = true
       leaving = ready.then(r => r?.room.leave()).catch(() => {})

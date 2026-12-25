@@ -95,7 +95,7 @@ export class Session {
     if (this.hostPeer) this.send(msg, this.hostPeer)
   }
 
-  sendBinary(data: Uint8Array, meta: object, to: string) {
+  sendBinary(data: Uint8Array, meta: object, to?: string) {
     this.transport.sendBinary(data, meta, to)
   }
 

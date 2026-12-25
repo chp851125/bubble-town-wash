@@ -2,6 +2,7 @@ import type {World} from '../core/world'
 import type {RosterEntry} from '../net/protocol'
 import {HEROES} from '../render/sprites'
 import {h} from './dom'
+import {TownPanel, type TravelHandler} from './townPanel'
 import {Minimap} from './minimap'
 
 const percent = (v: number) => Math.min(v < 1 ? 99 : 100, Math.floor(v * 100))
@@ -32,15 +33,20 @@ export class Hud {
   private banner = h('div', {id: 'banner', class: 'sticker', role: 'status', hidden: true})
   private toasts = h('div', {id: 'toasts', role: 'status'})
 
-  constructor(onLeave: () => void) {
+  readonly towns: TownPanel
+
+  constructor(onLeave: () => void, onTravel: TravelHandler) {
+    this.towns = new TownPanel(onTravel)
     this.root = h(
       'div',
       {id: 'hud', hidden: true},
       h('div', {id: 'progress', class: 'sticker'}, this.town.root, this.zone.root),
       h('div', {id: 'room-info', class: 'sticker'}, h('div', {class: 'row'}, this.roomTag, h('button', {type: 'button', class: 'plain small', onClick: onLeave}, '離開')), this.players),
+      h('div', {id: 'actions'}, this.towns.button),
       this.minimap.root,
       this.toasts,
-      this.banner
+      this.banner,
+      this.towns.root
     )
   }
 
