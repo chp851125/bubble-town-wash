@@ -7,6 +7,7 @@ export type SurfaceId = (typeof Surface)[keyof typeof Surface]
 export type ItemKind =
   | 'road' | 'cross' | 'plaza' | 'path' | 'flowers' | 'pond'
   | 'house' | 'shop' | 'car' | 'fountain' | 'sign'
+  | 'stall' | 'laundry' | 'slide' | 'swing' | 'table' | 'veg' | 'clock' | 'busstop' | 'crate' | 'statue' | 'hall'
   | 'tree' | 'bush' | 'fence' | 'lamp' | 'bench' | 'mailbox'
 
 export interface Item extends Rect {
@@ -67,5 +68,16 @@ export const ITEM_RULES: Record<ItemKind, ItemRule> = {
   fence: {solid: i => inset(i, 0, i.h * 0.6, 0, 2), dirt: full(Surface.None)},
   lamp: {solid: i => ({x: i.x + i.w / 2 - 7, y: i.y + i.h - 14, w: 14, h: 12})},
   bench: {solid: i => inset(i, 2, i.h * 0.5, 2, 4), dirt: full(Surface.None)},
-  mailbox: {solid: i => inset(i, 4, i.h * 0.6, 4, 2), dirt: full(Surface.None)}
+  mailbox: {solid: i => inset(i, 4, i.h * 0.6, 4, 2), dirt: full(Surface.None)},
+  hall: building,
+  clock: {solid: i => inset(i, 8, i.h * 0.6, 8, 6), dirt: i => [{...inset(i, 12, 46, 12, 10), s: Surface.Wall}]},
+  statue: {solid: i => inset(i, 6, i.h * 0.6, 6, 4), dirt: i => [{...inset(i, 12, 8, 12, 8), s: Surface.Fountain}]},
+  busstop: {solid: i => inset(i, 4, i.h * 0.5, 4, 6), dirt: i => [{x: i.x + 4, y: i.y + 4, w: i.w - 8, h: i.h * 0.32, s: Surface.Sign}]},
+  stall: {solid: i => inset(i, 6, i.h * 0.45, 6, 4), dirt: i => [{x: i.x + 4, y: i.y + 4, w: i.w - 8, h: i.h * 0.42, s: Surface.Sign}, {x: i.x + 8, y: i.y + i.h * 0.46, w: i.w - 16, h: i.h * 0.48, s: Surface.None}]},
+  laundry: {solid: i => inset(i, 0, i.h * 0.7, 0, 2), dirt: full(Surface.None)},
+  slide: {solid: i => inset(i, 6, i.h * 0.5, 6, 4), dirt: full(Surface.None)},
+  swing: {solid: i => inset(i, 4, i.h * 0.6, 4, 4), dirt: full(Surface.None)},
+  table: {solid: i => inset(i, 16, i.h * 0.5, 16, 6), dirt: full(Surface.None, true)},
+  veg: {ground: true, dirt: full(Surface.None)},
+  crate: {solid: i => inset(i, 2, i.h * 0.4, 2, 2), dirt: full(Surface.None)}
 }

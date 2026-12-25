@@ -67,3 +67,18 @@ summary { cursor: pointer; }
 #players li { display: flex; align-items: center; gap: 7px; padding: 2px 0; }
 .dot { width: 13px; height: 13px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, 0.35); }
 #banner { position: absolute; top: 76px; left: 50%; transform: translateX(-50%); }
+#progress { width: 220px; display: grid; gap: 10px; }
+.meter .row { font-size: 15px; }
+.track { height: 9px; margin-top: 4px; border-radius: 5px; background: #ddcfae; overflow: hidden; }
+.track i { display: block; height: 100%; width: 0; border-radius: 5px; background: var(--sky); transition: width 0.3s; }
+#minimap { position: absolute; right: 14px; bottom: 14px; border: 3px solid var(--paper); border-radius: 10px; box-shadow: 0 4px 14px rgba(35, 45, 90, 0.35); }
+#toasts { position: absolute; top: 130px; left: 50%; transform: translateX(-50%); display: grid; gap: 8px; justify-items: center; }
+.toast { font-size: 20px; animation: pop 4s both; }
+@keyframes pop {
+  0% { opacity: 0; transform: translateY(12px) scale(0.9); }
+  8% { opacity: 1; transform: none; }
+  85% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
+@media (max-width: 760px) { #minimap { width: 200px; } #progress { width: 170px; } }

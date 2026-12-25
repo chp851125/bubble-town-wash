@@ -10,6 +10,8 @@ export type Theme = 'flower' | 'harbor' | 'snow'
 
 export interface TownDef {
   theme: Theme
+  /** 圖樣單位換算成遊戲像素的比例，預設用設定檔的 artScale */
+  scale?: number
   id: string
   name: string
   cols: number
@@ -37,6 +39,8 @@ export interface ZoneGrid {
 export const ZONE_COLS = BALANCE.map.zoneW / BALANCE.map.cell
 export const ZONE_ROWS = BALANCE.map.zoneH / BALANCE.map.cell
 
+export const townScale = (t: TownDef) => t.scale ?? BALANCE.map.artScale
+
 export const townSize = (t: TownDef) => ({w: t.cols * BALANCE.map.zoneW, h: t.rows * BALANCE.map.zoneH})
 
 /** 依「地面 → 物件由上到下」排序，畫面與污垢都用同一個順序。 */
@@ -47,11 +51,15 @@ export function sortedItems(town: TownDef): Item[] {
 }
 
 export function townSolids(town: TownDef): Rect[] {
-  return town.items.flatMap(i => ITEM_RULES[i.k].solid?.(i) ?? [])
+  const k = townScale(town)
+  return town.items
+    .flatMap(i => ITEM_RULES[i.k].solid?.(i) ?? [])
+    .map(r => ({x: r.x * k, y: r.y * k, w: r.w * k, h: r.h * k}))
 }
 
 export function buildZones(town: TownDef): ZoneGrid[] {
-  const {cell} = BALANCE.map
+  /** 一格污垢在圖樣單位中的大小 */
+  const cell = BALANCE.map.cell / townScale(town)
   const cols = town.cols * ZONE_COLS
   const rows = town.rows * ZONE_ROWS
   const surface = new Uint8Array(cols * rows)
@@ -103,7 +111,7 @@ export function buildZones(town: TownDef): ZoneGrid[] {
           zone.surface[i] = s
           const px = (gx + 0.5) * cell
           const py = (gy + 0.5) * cell
-          const n = noise(gx, gy, 7, town.seed) * 0.6 + noise(gx, gy, 3, town.seed + 1) * 0.4
+          const n = noise(gx, gy, 11, town.seed) * 0.6 + noise(gx, gy, 5, town.seed + 1) * 0.4
           const isTough = town.tough.some(t => {
             const r = t.r * (0.8 + n * 0.45)
             return (px - t.x) * (px - t.x) + (py - t.y) * (py - t.y) < r * r

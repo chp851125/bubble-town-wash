@@ -12,7 +12,7 @@ import {makeTextures} from './sprites'
 import {WaterFx} from './water'
 
 /** 水柱從槍口射出，槍口與身體中心的距離 */
-const MUZZLE = 42
+const MUZZLE = 27
 
 export class WorldScene extends Phaser.Scene {
   private coop!: Coop
@@ -48,8 +48,9 @@ export class WorldScene extends Phaser.Scene {
     this.layer?.destroy()
     this.world = world
     this.layer = new ChunkLayer(this, world)
-    const {spawn} = world.town
-    const x = spawn.x + (this.coop.me ? this.slotOffset() : 0)
+    this.hud.minimap.setWorld(world)
+    const {spawn} = world
+    const x = spawn.x + this.slotOffset()
     this.pos = isFree(x, spawn.y, world.solids) ? {x, y: spawn.y} : {...spawn}
     this.focus.setPosition(this.pos.x, this.pos.y)
     const cam = this.cameras.main
@@ -93,14 +94,35 @@ export class WorldScene extends Phaser.Scene {
       this.water.jet({x: from.x + Math.cos(angle) * MUZZLE, y: from.y + Math.sin(angle) * MUZZLE}, to, time)
       this.water.splash(to, coop.radius)
     }
-    this.layer.update({x: cam.scrollX, y: cam.scrollY, w: cam.width, h: cam.height})
-    this.hud.setProgress(`完成度 ${Math.floor(world.townProgress() * 100)}%`)
+    const view = {x: cam.scrollX, y: cam.scrollY, w: cam.width, h: cam.height}
+    this.layer.update(view)
+    this.sparkleCleanZones(view)
+    this.hud.setProgress(world, world.zoneIndexAt(this.pos.x, this.pos.y))
+    this.hud.minimap.draw(time, coop.players, view)
+  }
+
+  /** 分區洗完：整區閃一下亮光並撒出星星。 */
+  celebrateZone(zone: number) {
+    const {zoneW, zoneH} = BALANCE.map
+    const x = (zone % this.world.town.cols) * zoneW
+    const y = Math.floor(zone / this.world.town.cols) * zoneH
+    const glow = this.add.rectangle(x, y, zoneW, zoneH, 0xfff6c4, 0.75).setOrigin(0).setDepth(6000)
+    this.tweens.add({targets: glow, alpha: 0, duration: 1600, ease: 'Sine.easeOut', onComplete: () => glow.destroy()})
+    for (let i = 0; i < 60; i++) this.time.delayedCall(i * 20, () => this.water.sparkle(x + Math.random() * zoneW, y + Math.random() * zoneH, 1))
+  }
+
+  /** 洗乾淨的分區會持續冒出點點亮光。 */
+  private sparkleCleanZones(view: {x: number; y: number; w: number; h: number}) {
+    if (Math.random() > 0.12) return
+    const x = view.x + Math.random() * view.w
+    const y = view.y + Math.random() * view.h
+    if (this.world.zones[this.world.zoneIndexAt(x, y)].done) this.water.sparkle(x, y)
   }
 
   private slotOffset() {
     let mine = 0
     for (const [slot, p] of this.coop.players) if (p === this.coop.me) mine = slot
-    return mine * 34
+    return mine * 24
   }
 
   /** 固定在畫面上的光線：左上暖陽、右下冷影。 */

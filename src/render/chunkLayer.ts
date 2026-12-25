@@ -2,7 +2,7 @@ import Phaser from 'phaser'
 import {BALANCE} from '../config/balance'
 import {clamp, hash, overlaps, type Rect} from '../core/geometry'
 import {Surface, type Item} from '../core/items'
-import {sortedItems} from '../core/town'
+import {sortedItems, townScale} from '../core/town'
 import type {World} from '../core/world'
 import {drawGround} from './groundArt'
 import {ITEM_ART} from './itemArt'
@@ -14,7 +14,7 @@ const {cell} = BALANCE.map
 const DW = CW / cell
 const DH = CH / cell
 /** 每格污垢再細分幾個像素，加上顆粒感。 */
-const SUB = 3
+const SUB = 2
 /** 物件的描邊與影子會超出範圍，挑選物件時多抓一點。 */
 const BLEED = 24
 
@@ -78,6 +78,7 @@ export class ChunkLayer {
         const key = `${cx},${cy}`
         if (!this.chunks.has(key)) this.chunks.set(key, this.create(cx, cy))
       }
+    this.prefetch(x0, y0, x1, y1)
 
     for (const r of this.world.changed)
       for (const k of this.chunks.values())
@@ -85,6 +86,19 @@ export class ChunkLayer {
     this.world.changed.length = 0
 
     for (const k of this.chunks.values()) if (k.stale) this.paintDirt(k)
+  }
+
+  /** 每次最多預先畫一塊畫面外的鄰近區塊，走過去時才不會卡頓。 */
+  private prefetch(x0: number, y0: number, x1: number, y1: number) {
+    const cols = Math.ceil(this.world.size.w / CW)
+    const rows = Math.ceil(this.world.size.h / CH)
+    for (let cy = Math.max(0, y0 - 1); cy <= Math.min(rows - 1, y1 + 1); cy++)
+      for (let cx = Math.max(0, x0 - 1); cx <= Math.min(cols - 1, x1 + 1); cx++) {
+        const key = `${cx},${cy}`
+        if (this.chunks.has(key)) continue
+        this.chunks.set(key, this.create(cx, cy))
+        return
+      }
   }
 
   destroy() {
@@ -116,11 +130,14 @@ export class ChunkLayer {
   }
 
   private paintBase(c: CanvasRenderingContext2D, ox: number, oy: number) {
+    const k = townScale(this.world.town)
     c.save()
     c.translate(-ox, -oy)
+    c.scale(k, k)
     const p = new Pen(c)
-    drawGround(p, this.world.town.theme, {x: ox, y: oy, w: CW, h: CH})
-    const area = {x: ox - BLEED, y: oy - BLEED, w: CW + BLEED * 2, h: CH + BLEED * 2}
+    const view = {x: ox / k, y: oy / k, w: CW / k, h: CH / k}
+    drawGround(p, this.world.town.theme, view)
+    const area = {x: view.x - BLEED, y: view.y - BLEED, w: view.w + BLEED * 2, h: view.h + BLEED * 2}
     for (const item of this.items) if (overlaps(item, area)) ITEM_ART[item.k](p, item)
     c.restore()
   }

@@ -11,7 +11,7 @@ export interface PlayerInput {
 }
 
 /** 水槍高度：水柱從腳底往上這麼多像素的位置射出。 */
-export const GUN_Y = 26
+export const GUN_Y = 17
 
 export const gunOrigin = (p: Point): Point => ({x: p.x, y: p.y - GUN_Y})
 

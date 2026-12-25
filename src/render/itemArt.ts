@@ -246,10 +246,10 @@ const shop: Draw = (p, i) => {
   const cx = i.x + i.w / 2
   chimney(p, i.x + i.w * 0.14 + 10, i.y - 4)
   roofShape(p, i, roof)
-  for (const q of i.w > 300 ? [0.22, 0.5, 0.78] : [0.28, 0.72]) dormer(p, i.x + i.w * q, eave - 34, '#fffaf0', roof)
+  for (const q of i.w > 300 ? [0.22, 0.5, 0.78] : [0.28, 0.72]) dormer(p, i.x + i.w * q, eave - 48, '#fffaf0', roof)
   // 招牌板
-  p.rr(cx - Math.min(92, w * 0.36), eave - 31, Math.min(184, w * 0.72), 31, 9, '#fff3d0')
-  p.text(i.t ?? '', cx, eave - 15, 19, Math.min(170, w * 0.66))
+  p.rr(cx - w * 0.44, eave - 46, w * 0.88, 46, 8, '#fff3d0')
+  p.text(i.t ?? '', cx, eave - 22, 34, w * 0.82)
   // 櫥窗與門
   const gw = (w - 74) / 2 - 14
   for (const gx of [x + 9, x + w - gw - 9]) {
@@ -327,7 +327,7 @@ const sign: Draw = (p, i) => {
   for (const q of [0.22, 0.78]) p.rr(x + w * q - 4, y + h * 0.4, 9, h * 0.57, 3, WOOD, 3)
   p.rr(x + 2, y + 2, w - 4, h * 0.55, 13, WOOD)
   p.rr(x + 8, y + 8, w - 16, h * 0.55 - 12, 8, pick(['#ffd1e0', '#ffeaa8', '#cdeefb', '#d9f2c4'], i.c), 2)
-  p.text(i.t ?? '', x + w / 2, y + 3 + h * 0.275, Math.min(20, h * 0.24), w - 24)
+  p.text(i.t ?? '', x + w / 2, y + 3 + h * 0.275, h * 0.32, w - 22)
   p.foliage([[x + w * 0.2, y + h - 6, 7], [x + w * 0.3, y + h - 7, 6], [x + w * 0.76, y + h - 6, 7]], '#5f9f50')
 }
 
@@ -422,4 +422,161 @@ const mailbox: Draw = (p, i) => {
   p.rr(cx - 8, i.y + 13, 16, 5, 2, '#ffffff', 1.5)
 }
 
-export const ITEM_ART: Record<ItemKind, Draw> = {road, cross, plaza, path, flowers, pond, house, shop, car, fountain, sign, tree, bush, fence, lamp, bench, mailbox}
+const HALL_ROOF = '#8a4b45'
+
+/** 大型公共建築：寬屋頂、中央山牆與立柱。 */
+const hall: Draw = (p, i) => {
+  const {bottom, x, w} = wallShape(p, i, '#f1e6cf', false)
+  const eave = i.y + i.h * ROOF_RATIO
+  const cx = i.x + i.w / 2
+  roofShape(p, i, pick([HALL_ROOF, ...ROOFS], i.c))
+  for (const q of [0.14, 0.86]) dormer(p, i.x + i.w * q, eave - 20, '#f1e6cf', HALL_ROOF)
+  for (let wx = x + 16; wx < x + w - 40; wx += 58) if (Math.abs(wx + 17 - cx) > 104) windowAt(p, wx, bottom - 76, 34, 46, undefined, false)
+  p.rr(cx - 96, eave - 8, 192, bottom - eave + 4, 2, '#f8f0dd')
+  p.poly([cx - 116, eave, cx, eave - 92, cx + 116, eave], '#f8f0dd')
+  p.poly([cx - 124, eave, cx, eave - 102, cx + 124, eave, cx + 108, eave, cx, eave - 84, cx - 108, eave], '#c6c0b8')
+  p.text(i.t ?? '', cx, eave - 24, 34, 150)
+  p.rr(cx - 24, bottom - 74, 48, 70, [24, 24, 0, 0], '#6d4d3a')
+  p.stroke([cx, bottom - 72, cx, bottom - 6], LINE, 3)
+  for (const s of [-1, 1]) for (const d of [44, 80]) {
+    p.rr(cx + s * d - 7, eave + 4, 14, bottom - eave - 10, 3, '#ffffff', 3)
+    p.rr(cx + s * d - 10, eave, 20, 8, 2, '#ddd6c8', 2)
+  }
+  p.rr(cx - 104, bottom - 6, 208, 12, 3, STONE, 3)
+}
+
+const clock: Draw = (p, i) => {
+  const {x, y, w, h} = i
+  const cx = x + w / 2
+  p.shadow(cx + 6, y + h - 6, w * 0.55, 14)
+  p.rr(x + 10, y + 60, w - 20, h - 68, 4, '#e8d6b6')
+  p.clip(() => {
+    for (let r = 0; r < (h - 60) / 16; r++) for (let k = 0; k < 5; k++) p.outline(x + 10 + k * 26 - (r % 2) * 13, y + 60 + r * 16, 26, 16, 0, '#cdb68f', 1.4)
+  })
+  p.rr(x + 2, y + 50, w - 4, 14, 3, STONE)
+  p.poly([x + 6, y + 50, cx, y - 6, x + w - 6, y + 50], '#4f7aa3')
+  p.stroke([cx, y - 6, cx, y - 22], LINE, 5)
+  p.el(cx, y - 24, 5, 5, '#f7cf52', 2)
+  p.el(cx, y + 98, w * 0.31, w * 0.31, '#ffffff', 6)
+  for (let k = 0; k < 12; k++) {
+    const a = (k / 12) * Math.PI * 2
+    p.stroke([cx + Math.cos(a) * w * 0.25, y + 98 + Math.sin(a) * w * 0.25, cx + Math.cos(a) * w * 0.28, y + 98 + Math.sin(a) * w * 0.28], LINE, 4)
+  }
+  p.stroke([cx, y + 98, cx, y + 98 - w * 0.2], LINE, 7)
+  p.stroke([cx, y + 98, cx + w * 0.14, y + 104], LINE, 7)
+  p.rr(cx - 17, y + h - 60, 34, 52, [17, 17, 0, 0], '#6d4d3a')
+  p.rr(cx - 11, y + h - 116, 22, 32, [11, 11, 0, 0], GLASS)
+}
+
+const statue: Draw = (p, i) => {
+  const cx = i.x + i.w / 2
+  const b = i.y + i.h
+  p.shadow(cx + 4, b - 5, i.w * 0.46, 9)
+  p.rr(i.x + 8, b - 22, i.w - 16, 16, 3, STONE)
+  p.rr(i.x + 16, b - 56, i.w - 32, 36, 3, '#d9d4ca')
+  p.rr(cx - 13, i.y + 32, 26, b - i.y - 84, [10, 10, 4, 4], '#9fb0a6')
+  p.el(cx, i.y + 20, 13, 13, '#9fb0a6')
+  p.stroke([cx + 10, i.y + 42, cx + 26, i.y + 14], '#8b9c92', 8)
+  p.el(cx + 27, i.y + 9, 8, 8, '#d6ecf4', 3)
+}
+
+const busstop: Draw = (p, i) => {
+  const {x, y, w, h} = i
+  p.shadow(x + w / 2, y + h - 5, w / 2, 8)
+  p.rr(x + 12, y + 28, w - 24, h - 48, 3, 'rgba(180,220,235,.75)', 3)
+  for (const q of [10, w - 17]) p.rr(x + q, y + 22, 7, h - 28, 2, '#46565c', 3)
+  p.rr(x + 20, y + h - 42, w - 40, 11, 3, WOOD, 3)
+  p.rr(x, y + 2, w, h * 0.32, 9, '#5d8a55')
+  p.text(i.t ?? '公車站', x + w / 2, y + 4 + h * 0.16, 28, w - 16, '#ffffff')
+}
+
+const stall: Draw = (p, i) => {
+  const {x, y, w, h} = i
+  const n = i.c ?? 0
+  p.shadow(x + w / 2 + 3, y + h - 5, w / 2, 9)
+  for (const q of [8, w - 14]) p.rr(x + q, y + 20, 6, h - 28, 2, '#8a6446', 2.5)
+  p.rr(x + 8, y + h * 0.52, w - 16, h * 0.4, 3, WOOD)
+  p.rr(x + 4, y + h * 0.5, w - 8, 13, 3, '#c49a6c', 2.5)
+  for (let r = 0; r < 2; r++) for (let k = 0; k * 14 < w - 36; k++) p.el(x + 19 + k * 14 + r * 5, y + h * 0.66 + r * 10, 7, 6, pick([['#d4553f', '#e58a3a'], ['#e8b84a', '#7dab68'], ['#c98a52', '#e3b57d'], ['#e89ab4', '#b99add']], n)[(k + r) % 2], 2)
+  const stripes = Math.max(4, Math.round(w / 20))
+  const sw = w / stripes
+  for (let k = 0; k < stripes; k++) p.rr(x + k * sw, y, sw, h * 0.42, [3, 3, 9, 9], k % 2 ? '#fffaf0' : pick(['#c9584a', '#5a8fb8', '#6f9f62', '#d99c48'], n), 2.5)
+}
+
+const laundry: Draw = (p, i) => {
+  const {x, y, w, h} = i
+  for (const q of [3, w - 9]) p.rr(x + q, y + 4, 6, h - 6, 2, '#8a6446', 2.5)
+  p.curve(x + 6, y + 10, x + w / 2, y + 20, x + w - 6, y + 10, LINE, 3)
+  for (let k = 0; k * 27 < w - 40; k++) {
+    const c = pick(['#ffffff', '#f2a3bb', '#a9d8ea', '#f7d766', '#b9d99a'], k + (x | 0))
+    if (k % 2) p.poly([x + 16 + k * 27, y + 14, x + 38 + k * 27, y + 14, x + 40 + k * 27, y + 46, x + 14 + k * 27, y + 46], c, 2.5)
+    else p.rr(x + 16 + k * 27, y + 14, 22, 38, 2, c, 2.5)
+  }
+}
+
+const slide: Draw = (p, i) => {
+  const {x, y, w, h} = i
+  p.shadow(x + w / 2, y + h - 6, w / 2, 10)
+  for (const q of [0.12, 0.34]) p.rr(x + w * q, y + 16, 7, h - 24, 2, '#46565c', 2.5)
+  for (let k = 0; k < 5; k++) p.stroke([x + w * 0.13, y + h - 20 - k * 17, x + w * 0.37, y + h - 20 - k * 17], '#46565c', 5)
+  p.poly([x + w * 0.36, y + 36, x + w * 0.5, y + 36, x + w - 4, y + h - 18, x + w - 4, y + h - 6, x + w * 0.76, y + h - 6], '#e8b84a')
+  p.poly([x + w * 0.04, y + 20, x + w * 0.24, y, x + w * 0.46, y + 20], '#c9584a')
+}
+
+const swing: Draw = (p, i) => {
+  const {x, y, w, h} = i
+  p.shadow(x + w / 2, y + h - 6, w / 2, 7)
+  for (const q of [6, w - 6]) {
+    p.stroke([x + q, y + 8, x + q - 8, y + h - 6], '#5a8fb8', 7)
+    p.stroke([x + q, y + 8, x + q + 8, y + h - 6], '#5a8fb8', 7)
+  }
+  p.stroke([x + 6, y + 8, x + w - 6, y + 8], '#5a8fb8', 8)
+  for (const q of [0.32, 0.68]) {
+    p.stroke([x + w * q - 9, y + 8, x + w * q - 9, y + h - 28], LINE, 3)
+    p.stroke([x + w * q + 9, y + 8, x + w * q + 9, y + h - 28], LINE, 3)
+    p.rr(x + w * q - 13, y + h - 30, 26, 7, 2, '#c9584a', 2.5)
+  }
+}
+
+/** 露天咖啡座：遮陽傘加兩張椅子。 */
+const table: Draw = (p, i) => {
+  const cx = i.x + i.w / 2
+  const b = i.y + i.h
+  p.shadow(cx + 4, b - 8, i.w * 0.42, 9)
+  for (const s of [-1, 1]) p.rr(cx + s * i.w * 0.32 - 8, b - 34, 16, 24, 4, WOOD, 3)
+  p.rr(cx - 3, i.y + 20, 6, i.h - 32, 2, '#8a6446', 2.5)
+  p.el(cx, b - 30, i.w * 0.24, 10, '#fffaf0')
+  p.el(cx - 6, b - 33, 4, 3, '#c98a52', 2)
+  const r = i.w / 2 - 2
+  const color = pick(['#c9584a', '#5a8fb8', '#d99c48', '#6f9f62'], i.c)
+  p.el(cx, i.y + i.h * 0.3, r, i.h * 0.28, color)
+  for (let k = 0; k < 4; k++) {
+    const a = (k / 4) * Math.PI * 2 + 0.4
+    p.poly([cx, i.y + i.h * 0.2, cx + Math.cos(a) * r * 0.97, i.y + i.h * 0.3 + Math.sin(a) * i.h * 0.27, cx + Math.cos(a + 0.75) * r * 0.97, i.y + i.h * 0.3 + Math.sin(a + 0.75) * i.h * 0.27], '#fffaf0', 0)
+  }
+  p.el(cx, i.y + i.h * 0.19, 4, 4, '#ffffff', 2.5)
+}
+
+const veg: Draw = (p, i) => {
+  p.rr(i.x, i.y, i.w, i.h, 6, '#8a6446')
+  for (let r = 0; r * 26 < i.h - 20; r++) {
+    p.rr(i.x + 7, i.y + 9 + r * 26, i.w - 14, 15, 6, '#6e4c34', 0)
+    for (let k = 0; k * 20 < i.w - 26; k++) {
+      const x = i.x + 17 + k * 20
+      const y = i.y + 14 + r * 26
+      p.el(x, y, 9, 7, r % 2 ? '#6f9f4c' : '#8fbf66', 2)
+      p.el(x, y - 1, 4, 3.5, pick(['#d4553f', '#b9d67c', '#e58a3a'], r), 0)
+    }
+  }
+}
+
+const crate: Draw = (p, i) => {
+  const {x, y, w, h} = i
+  p.shadow(x + w / 2, y + h - 4, w / 2, 6)
+  p.rr(x + 2, y + h * 0.3, w - 4, h * 0.66, 3, WOOD)
+  p.stroke([x + 5, y + h * 0.5, x + w - 5, y + h * 0.5], '#7c5636', 2)
+  p.stroke([x + 5, y + h * 0.74, x + w - 5, y + h * 0.74], '#7c5636', 2)
+  for (let k = 0; k * 12 < w - 16; k++) p.el(x + 11 + k * 12, y + h * 0.28, 7, 6, pick(['#d4553f', '#e58a3a', '#7dab68', '#e8b84a'], (i.c ?? 0) + (k % 2)), 2)
+}
+
+export const ITEM_ART: Record<ItemKind, Draw> = {road, cross, plaza, path, flowers, pond, house, shop, car, fountain, sign, tree, bush, fence, lamp, bench, mailbox, hall, clock, statue, busstop, stall, laundry, slide, swing, table, veg, crate}

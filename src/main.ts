@@ -6,7 +6,7 @@ import {CLOSE_TEXT, Session} from './net/session'
 import type {RoomConfig} from './net/transport'
 import {connectTrystero} from './net/trysteroTransport'
 import {WorldScene} from './render/worldScene'
-import {PRACTICE} from './towns/practice'
+import {FLOWER_TOWN} from './towns/flower'
 import {Hud} from './ui/hud'
 import {Menu} from './ui/menu'
 import './ui/style.css'
@@ -64,11 +64,16 @@ function start(isHost: boolean, config: RoomConfig) {
   })
   session = s
 
-  const coop: Coop = new Coop(s, PRACTICE, id => (id === PRACTICE.id ? PRACTICE : undefined), {
+  const coop: Coop = new Coop(s, FLOWER_TOWN, id => (id === FLOWER_TOWN.id ? FLOWER_TOWN : undefined), {
     onWorld: world => {
       if (game.scene.isActive('world')) (game.scene.getScene('world') as WorldScene).loadWorld(world)
     },
-    onZonesDone: () => {}
+    onZonesDone: zones => {
+      for (const z of zones) {
+        hud.toast(`${coop.world.town.zoneNames[z]} 洗乾淨了！`)
+        if (game.scene.isActive('world')) (game.scene.getScene('world') as WorldScene).celebrateZone(z)
+      }
+    }
   })
   const stopTicker = startTicker(50, () => coop.tick(performance.now()))
 
