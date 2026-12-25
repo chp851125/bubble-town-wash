@@ -27,7 +27,7 @@
 - Phaser 3（鎖定 3.x，npm latest 已是 4.x，不要升級）、TypeScript、Vite、Vitest、Trystero（預設 Nostr 策略）。
 - 2D 俯視；鏡頭平穩跟隨，不旋轉、不縮放、不震動。禁止 3D 與第一人稱。
 - 圖形與音效全部由程式產生，不下載素材。
-- 畫風已由使用者選定「貼紙繪本風」：深色描邊（#5b4038）、圓角、飽和色、穿雨衣的小動物。新美術一律沿用。
+- 畫風尚未定案：先給使用者看樣張，選定後才套用美術。
 - Vite base 為 `/bubble-town-wash/`，push 到 main 後由 GitHub Actions 部署到 Pages。
 - 房主為權威端（進度、金幣、解鎖）。平時只傳角色位置與噴水筆觸；中途加入或重連時由房主傳一次壓縮後的狀態。
 - 房號是 roomId，密碼用 Trystero 的 password，appId 固定 `bubble-town-wash`，人數上限 4。
