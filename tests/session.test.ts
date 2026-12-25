@@ -11,14 +11,14 @@ afterEach(() => vi.useRealTimers())
 
 const settle = () => vi.advanceTimersByTimeAsync(1)
 
-function open(isHost: boolean, cid: string, password = 'pw', roomId = '1234') {
+function open(isHost: boolean, cid: string, password = 'pw', roomId = '1234', name = '') {
   const log: [SessionState, CloseReason | undefined][] = []
   const seated: number[] = []
   const session = new Session(isHost, {roomId, password}, cid, net.connect, {
     onState: (s, r) => log.push([s, r]),
     onRoster: () => {},
     onSeated: s => seated.push(s)
-  })
+  }, name)
   return {session, seated, reason: () => log.at(-1)?.[1]}
 }
 
@@ -34,6 +34,15 @@ describe('房間流程', () => {
     expect(a.session.roster).toEqual(b.session.roster)
     expect(new Set([a.session.slot, b.session.slot])).toEqual(new Set([1, 2]))
     expect(host.seated).toEqual([1, 2])
+  })
+
+  it('大家看得到彼此的暱稱', async () => {
+    const host = open(true, 'h', 'pw', '1234', '阿明')
+    await settle()
+    const a = open(false, 'a', 'pw', '1234', '  小華 ')
+    await settle()
+    expect(a.session.roster.map(r => r.name)).toEqual(['阿明', '小華'])
+    expect(host.session.roster).toEqual(a.session.roster)
   })
 
   it('沒有房主時逾時顯示找不到房間', async () => {

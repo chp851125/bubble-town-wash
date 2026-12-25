@@ -26,6 +26,7 @@ export class WorldScene extends Phaser.Scene {
   private layer!: ChunkLayer
   private water!: WaterFx
   private views = new Map<number, PlayerView>()
+  private nameOf!: (slot: number) => string
   private focus!: Phaser.GameObjects.Zone
   /** 頑固污垢提示最多每分鐘出現一次 */
   private nextHint = 0
@@ -36,7 +37,8 @@ export class WorldScene extends Phaser.Scene {
     super('world')
   }
 
-  create({coop, hud}: {coop: Coop; hud: Hud}) {
+  create({coop, hud, nameOf}: {coop: Coop; hud: Hud; nameOf: (slot: number) => string}) {
+    this.nameOf = nameOf
     this.coop = coop
     this.hud = hud
     makeTextures(this)
@@ -104,6 +106,7 @@ export class WorldScene extends Phaser.Scene {
       let view = this.views.get(slot)
       if (!view) this.views.set(slot, (view = new PlayerView(this, slot)))
       view.update(p.view.x, p.view.y, p.aimX, p.aimY, p.moving, dt)
+      view.setName(this.nameOf(slot))
       if (!p.spray) continue
       if (p !== coop.me) others++
       const from = gunOrigin(p.view)

@@ -1,4 +1,5 @@
 import {MAX_PLAYERS} from '../config/app'
+import {cleanName} from './nickname'
 import {PROTOCOL, type RoomMsg, type RosterEntry} from './protocol'
 import type {Connect, RoomConfig, Transport, TransportError} from './transport'
 
@@ -72,7 +73,8 @@ export class Session {
     readonly config: RoomConfig,
     private cid: string,
     connect: Connect,
-    private events: SessionEvents
+    private events: SessionEvents,
+    private name = ''
   ) {
     this.transport = connect(config, {
       onJoin: p => this.peerJoined(p),
@@ -83,7 +85,7 @@ export class Session {
     })
     if (isHost) {
       this.state = 'playing'
-      this.roster = [{slot: 0, peer: HOST_ID}]
+      this.roster = [{slot: 0, peer: HOST_ID, name: cleanName(name)}]
     } else this.wait(TIMING.findHostMs, () => this.giveUp())
   }
 
@@ -176,12 +178,12 @@ export class Session {
         if (!this.isHost) {
           if (this.hostPeer === null || this.hostPeer === peer) {
             this.hostPeer = peer
-            this.send({t: 'join', cid: this.cid, v: PROTOCOL} satisfies RoomMsg, peer)
+            this.send({t: 'join', cid: this.cid, v: PROTOCOL, name: this.name} satisfies RoomMsg, peer)
           }
         } else if (msg.since < this.since || (msg.since === this.since && msg.nonce < this.nonce)) this.close('room-taken')
         return
       case 'join':
-        if (this.isHost) this.seat(msg.cid, msg.v, peer)
+        if (this.isHost) this.seat(msg.cid, msg.v, msg.name, peer)
         return
       case 'welcome':
         if (peer !== this.hostPeer) return
@@ -205,7 +207,7 @@ export class Session {
     }
   }
 
-  private seat(cid: string, version: number, peer: string) {
+  private seat(cid: string, version: number, name: string, peer: string) {
     if (version !== PROTOCOL) return this.send({t: 'reject', why: 'version'} satisfies RoomMsg, peer)
     const old = this.seats.get(cid)
     // 報到訊息可能重複送達，已入座就只回覆座位
@@ -217,7 +219,7 @@ export class Session {
     if (slot === undefined) return this.send({t: 'reject', why: 'full'} satisfies RoomMsg, peer)
     for (const [id, s] of this.seats) if (s === slot) this.seats.delete(id)
     this.seats.set(cid, slot)
-    this.roster.push({slot, peer})
+    this.roster.push({slot, peer, name: cleanName(name)})
     this.send({t: 'welcome', slot} satisfies RoomMsg, peer)
     this.publishRoster()
     this.events.onSeated?.(slot, peer)

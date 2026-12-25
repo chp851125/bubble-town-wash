@@ -70,7 +70,7 @@ function replaceProgress(save: GameSave) {
   startAutoSave(current)
 }
 
-function start(isHost: boolean, config: RoomConfig) {
+function start(isHost: boolean, config: RoomConfig, name: string) {
   menu.setBusy(true, isHost ? '正在開房…' : '正在尋找房間，通常需要幾秒鐘…')
   const s: Session = new Session(isHost, config, clientId(), connectTrystero, {
     onState: (state, reason) => {
@@ -91,7 +91,7 @@ function start(isHost: boolean, config: RoomConfig) {
         .then(enter)
         .catch(e => console.error('無法讀取房主狀態', e)),
     onSeated: (_, peer) => void coop.sendSnapshot(peer)
-  })
+  }, name)
   session = s
   let upgrades = NaN
 
@@ -143,7 +143,7 @@ function start(isHost: boolean, config: RoomConfig) {
     hud.setRoom(config.roomId)
     hud.setRoster(s.roster, s.slot)
     hud.refresh(coop, isHost)
-    game.scene.start('world', {hud, coop})
+    game.scene.start('world', {hud, coop, nameOf: (slot: number) => s.roster.find(r => r.slot === slot)?.name ?? ''})
     hud.toast('WASD 移動，按住滑鼠左鍵噴水')
   }
   const exit = (message: string) => {
