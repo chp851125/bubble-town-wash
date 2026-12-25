@@ -144,7 +144,7 @@ function start(isHost: boolean, config: RoomConfig, name: string) {
     hud.setRoster(s.roster, s.slot)
     hud.refresh(coop, isHost)
     game.scene.start('world', {hud, coop, nameOf: (slot: number) => s.roster.find(r => r.slot === slot)?.name ?? ''})
-    hud.toast('WASD 移動，按住滑鼠左鍵噴水')
+    hud.toast(hud.spray.mode === 'toggle' ? 'WASD 移動，點一下左鍵開始或停止噴水' : 'WASD 移動，按住滑鼠左鍵噴水（按 Q 可改成點一下）')
   }
   const exit = (message: string) => {
     stopTicker()

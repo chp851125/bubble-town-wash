@@ -59,10 +59,25 @@ export class WorldScene extends Phaser.Scene {
       if (isTyping() || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
       if (e.code === 'KeyM') sound.toggle()
       if (e.code === 'KeyF') this.hud.toggleHint()
+      if (e.code === 'KeyQ') this.hud.switchSpray()
       const n = Number(/^(?:Digit|Numpad)([1-6])$/.exec(e.code)?.[1])
       if (n) this.coop.emote(n - 1)
     })
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
+      if (p.button === 0 && p.downElement === this.game.canvas) this.hud.spray.click()
+    })
+    // 切到別的視窗或分頁時畫面不再更新，要當場把水關掉
+    const release = () => {
+      this.hud.spray.stop()
+      this.coop.me.spray = false
+      sound.setSpray(false, 0)
+    }
+    window.addEventListener('blur', release)
+    document.addEventListener('visibilitychange', release)
     this.events.once('shutdown', () => {
+      window.removeEventListener('blur', release)
+      document.removeEventListener('visibilitychange', release)
+      this.hud.spray.stop()
       this.layer.destroy()
       sound.setSpray(false, 0)
     })
@@ -73,6 +88,7 @@ export class WorldScene extends Phaser.Scene {
     this.layer?.destroy()
     this.world = world
     this.suggested = false
+    this.hud.spray.stop()
     this.layer = new ChunkLayer(this, world)
     this.hud.minimap.setWorld(world)
     const {spawn} = world
@@ -99,7 +115,8 @@ export class WorldScene extends Phaser.Scene {
     const pointer = this.input.activePointer
     const cam = this.cameras.main
     const aim = cam.getWorldPoint(pointer.x, pointer.y)
-    coop.setLocal({...this.pos, aimX: aim.x, aimY: aim.y, spray: pointer.isDown && coop.ready}, dir.x !== 0 || dir.y !== 0)
+    if (document.querySelector('dialog[open]')) this.hud.spray.stop()
+    coop.setLocal({...this.pos, aimX: aim.x, aimY: aim.y, spray: this.hud.spray.spraying(pointer.isDown) && coop.ready}, dir.x !== 0 || dir.y !== 0)
     coop.smooth(dt)
 
     let others = 0
