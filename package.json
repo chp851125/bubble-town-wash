@@ -1,0 +1,21 @@
+{
+  "name": "bubble-town-wash",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "test": "vitest run",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "phaser": "3.90.0",
+    "trystero": "0.27.0"
+  },
+  "devDependencies": {
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
+  }
+}
