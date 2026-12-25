@@ -10,6 +10,7 @@ export class PlayerView {
   private body: Phaser.GameObjects.Image
   private gun: Phaser.GameObjects.Image
   private walk = 0
+  private label: Phaser.GameObjects.Text
   private bubble: Phaser.GameObjects.Image | null = null
 
   constructor(
@@ -20,10 +21,16 @@ export class PlayerView {
     this.body = scene.add.image(0, 0, `hero-${slot}-0`).setOrigin(0.5, (HERO_SIZE.h - 8) / HERO_SIZE.h)
     this.gun = scene.add.image(0, -GUN_Y / SCALE, 'gun').setOrigin(0.1, 0.5)
     this.root = scene.add.container(0, 0, [shadow, this.body, this.gun]).setScale(SCALE)
+    this.label = scene.add
+      .text(0, 0, '', {fontFamily: "'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', sans-serif", fontSize: '13px', fontStyle: 'bold', color: '#ffffff', stroke: '#4a3f3c', strokeThickness: 3})
+      .setOrigin(0.5, 0)
+      .setDepth(5500)
+      .setResolution(2)
   }
 
   update(x: number, y: number, aimX: number, aimY: number, moving: boolean, dt: number) {
     this.root.setPosition(x, y).setDepth(100 + y / 10)
+    this.label.setPosition(Math.round(x), Math.round(y) + 6)
     const angle = Math.atan2(aimY - (y - GUN_Y), aimX - x)
     this.gun.setRotation(angle).setFlipY(Math.cos(angle) < 0)
     this.body.setFlipX(Math.cos(angle) < 0)
@@ -34,6 +41,11 @@ export class PlayerView {
     const step = moving ? 1 + (Math.floor(this.walk) % 2) : 0
     this.body.setTexture(`hero-${this.slot}-${step}`)
     this.body.setScale(1, moving ? 1 + Math.sin(this.walk * Math.PI) * 0.025 : 1)
+  }
+
+  /** 腳下的暱稱；沒填就不顯示。 */
+  setName(name: string) {
+    if (this.label.text !== name) this.label.setText(name)
   }
 
   /** 頭上冒出表情泡泡，新的會取代舊的。 */
@@ -59,5 +71,6 @@ export class PlayerView {
   destroy() {
     if (this.bubble) this.root.scene.tweens.killTweensOf(this.bubble)
     this.root.destroy()
+    this.label.destroy()
   }
 }

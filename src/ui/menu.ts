@@ -6,14 +6,16 @@ import {TOWNS} from '../towns'
 import type {RoomConfig} from '../net/transport'
 import {cleanRoomId, createRoomId, PASSWORD_MAX, PASSWORD_MIN, ROOM_LENGTH} from '../net/roomCode'
 import {loadTurn, saveTurn} from '../net/turn'
+import {cleanName, NAME_MAX} from '../net/nickname'
 import {h} from './dom'
 
 export interface MenuActions {
-  onStart(isHost: boolean, config: RoomConfig): void
+  onStart(isHost: boolean, config: RoomConfig, name: string): void
   onCancel(): void
 }
 
 const REMEMBER = 'btw-room'
+const NAME_KEY = 'btw-name'
 
 /** 首頁：開房與加入。 */
 export class Menu {
@@ -21,6 +23,7 @@ export class Menu {
   private status = h('p', {class: 'status', role: 'status'})
   private room = h('input', {id: 'room', class: 'code', maxlength: 12, autocomplete: 'off', autocapitalize: 'characters', placeholder: '房主給你的 6 碼'})
   private password = h('input', {id: 'password', maxlength: PASSWORD_MAX, autocomplete: 'off', autocapitalize: 'none'})
+  private name = h('input', {id: 'name', maxlength: NAME_MAX * 2, autocomplete: 'off', placeholder: `選填，最多 ${NAME_MAX} 個字`})
   private roomField = h('div', {}, h('label', {for: 'room'}, '房號'), this.room)
   private title = h('h2')
   private tip = h('p', {class: 'hint'})
@@ -45,6 +48,8 @@ export class Menu {
         }
       },
       this.title,
+      h('label', {for: 'name'}, '暱稱'),
+      this.name,
       this.roomField,
       h('label', {for: 'password'}, '密碼'),
       this.password,
@@ -76,6 +81,11 @@ export class Menu {
       /* 瀏覽器停用儲存時略過 */
     }
     this.room.value = fromLink || cleanRoomId(remembered)
+    try {
+      this.name.value = cleanName(localStorage.getItem(NAME_KEY))
+    } catch {
+      /* 略過 */
+    }
     this.choose(fromLink ? 'join' : null)
   }
 
@@ -116,7 +126,7 @@ export class Menu {
   }
 
   setBusy(busy: boolean, message = '') {
-    for (const el of [this.room, this.password, this.okBtn]) el.disabled = busy
+    for (const el of [this.name, this.room, this.password, this.okBtn]) el.disabled = busy
     this.backBtn.hidden = busy
     this.cancelBtn.hidden = !busy
     if (busy) this.setStatus(message, false)
@@ -141,7 +151,14 @@ export class Menu {
         /* 略過 */
       }
     }
-    this.actions.onStart(isHost, {roomId, password})
+    const name = cleanName(this.name.value)
+    this.name.value = name
+    try {
+      localStorage.setItem(NAME_KEY, name)
+    } catch {
+      /* 略過 */
+    }
+    this.actions.onStart(isHost, {roomId, password}, name)
   }
 
   private turnSettings() {

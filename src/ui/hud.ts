@@ -111,7 +111,7 @@ export class Hud {
       ...players.map(p => {
         const dot = h('i', {class: 'dot'})
         dot.style.background = HEROES[p.slot].css
-        return h('li', {}, dot, `${HEROES[p.slot].name}${p.slot === 0 ? '（房主）' : ''}${p.slot === mySlot ? '・你' : ''}`)
+        return h('li', {}, dot, `${p.name || HEROES[p.slot].name}${p.slot === 0 ? '（房主）' : ''}${p.slot === mySlot ? '・你' : ''}`)
       })
     )
   }
