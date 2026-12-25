@@ -22,6 +22,8 @@ export class World {
   readonly spawn: Point
   /** 髒度有變動的格子範圍，畫面讀取後清空。 */
   readonly changed: Rect[] = []
+  /** 最近一次結算有洗到的分區 */
+  touched: number[] = []
 
   constructor(readonly town: TownDef) {
     this.zones = buildZones(town)
@@ -123,7 +125,8 @@ export class World {
     }
 
     const finished: number[] = []
-    for (const i of [...touched].sort((a, b) => a - b)) {
+    this.touched = [...touched].sort((a, b) => a - b)
+    for (const i of this.touched) {
       const zone = this.zones[i]
       if (!zone.done && zone.remaining <= zone.total * finishAt) {
         this.finishZone(i)

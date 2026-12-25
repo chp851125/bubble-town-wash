@@ -1,7 +1,7 @@
 import {BALANCE} from '../config/balance'
 import type {Point} from '../core/geometry'
 import {HostSim, type PlayerInput} from '../core/hostSim'
-import {buy, isUnlocked, newShared, townReward, washPower, washRadius, zoneReward, type Shared, type UpgradeKind} from '../core/progress'
+import {buy, isUnlocked, newShared, townReward, washPower, washRadius, claimSteps, type Shared, type UpgradeKind} from '../core/progress'
 import type {GameSave} from '../core/save'
 import {decodeWorld, deflate, encodeWorld, inflate} from '../core/snapshot'
 import type {TownDef} from '../core/town'
@@ -30,6 +30,8 @@ export interface CoopEvents {
   onZonesDone(zones: number[]): void
   /** 共用進度有變動 */
   onShared?(shared: Shared): void
+  /** 全隊剛賺到金幣 */
+  onCoins?(amount: number): void
   /** 有人（包含自己）使用表情 */
   onEmote?(slot: number, emote: number): void
   /** 整座城鎮剛洗完 */
@@ -105,7 +107,9 @@ export class Coop {
       this.seq = batch.seq
       this.revision++
       this.link.send({t: 'w', q: batch.seq, p: batch.power, r: batch.radius, s: batch.strokes} as GameMsg)
-      if (finished.length) this.zonesDone(finished)
+      const earned = claimSteps(this.shared, this.world, this.world.touched)
+      if (finished.length) this.zonesDone(finished, earned)
+      else if (earned) this.reward(earned)
     }
   }
 
@@ -123,7 +127,12 @@ export class Coop {
     if (!this.link.isHost || !town || !this.isUnlocked(id)) return false
     if (id === this.world.town.id && !restart) return false
     let world = restart ? undefined : this.worlds.get(id)
-    if (!world) this.worlds.set(id, (world = new World(town)))
+    if (!world) {
+      this.worlds.set(id, (world = new World(town)))
+      // 重新弄髒的城鎮可以再領一次
+      delete this.shared.paid[id]
+      this.publishShared()
+    }
     this.enter(world)
     return true
   }
@@ -166,20 +175,26 @@ export class Coop {
     void this.sendSnapshot()
   }
 
-  private zonesDone(finished: number[]) {
+  private zonesDone(finished: number[], earned = 0) {
     const {town, complete} = this.world
     if (this.link.isHost) {
-      this.shared.coins += finished.length * zoneReward(town.id) + (complete ? townReward(town.id) : 0)
+      const bonus = complete ? townReward(town.id) : 0
+      this.shared.coins += bonus
       if (complete && !this.shared.cleared.includes(town.id)) this.shared.cleared.push(town.id)
-      this.publishShared()
+      this.reward(earned + bonus)
     }
     this.events.onZonesDone(finished)
     if (complete) this.events.onTownDone?.(town)
   }
 
-  private publishShared() {
+  private reward(amount: number) {
+    this.publishShared(amount)
+    this.events.onCoins?.(amount)
+  }
+
+  private publishShared(earned?: number) {
     this.revision++
-    this.link.send({t: 'g', g: this.shared} as GameMsg)
+    this.link.send({t: 'g', g: this.shared, e: earned} as GameMsg)
     this.events.onShared?.(this.shared)
   }
 
@@ -260,6 +275,7 @@ export class Coop {
       if (slot !== 0 || this.link.isHost) return
       this.shared = msg.g
       this.events.onShared?.(this.shared)
+      if (msg.e) this.events.onCoins?.(msg.e)
     } else if (msg.t === 'e') {
       if (Number.isInteger(msg.i)) this.events.onEmote?.(slot, msg.i)
     } else if (msg.t === 'buy') {

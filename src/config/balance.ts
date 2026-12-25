@@ -32,12 +32,12 @@ export const BALANCE = {
   player: {
     speed: 165
   },
-  /** 各城鎮：resist 越大越難洗（抵銷升級），zoneCoins 為每個分區的獎勵。 */
+  /** 各城鎮：resist 越大越難洗（抵銷升級），stepCoins 為分區每洗 10% 的獎勵，townCoins 為整座洗完的獎勵。 */
   towns: {
-    flower: {resist: 1, zoneCoins: 100, townCoins: 200},
-    harbor: {resist: 1.65, zoneCoins: 150, townCoins: 300},
-    snow: {resist: 2.4, zoneCoins: 200, townCoins: 500}
-  } as Record<string, {resist: number; zoneCoins: number; townCoins: number}>,
+    flower: {resist: 1, stepCoins: 15, townCoins: 200},
+    harbor: {resist: 1.65, stepCoins: 20, townCoins: 300},
+    snow: {resist: 2.4, stepCoins: 30, townCoins: 500}
+  } as Record<string, {resist: number; stepCoins: number; townCoins: number}>,
   /** 升級：costs 為每一級的價格，step 為每級增加的比例。 */
   upgrades: {
     pressure: {costs: [80, 140, 220, 320, 450], step: 0.18},

@@ -7,7 +7,7 @@ import type {RoomConfig} from './net/transport'
 import {connectTrystero} from './net/trysteroTransport'
 import {WorldScene} from './render/worldScene'
 import {sound} from './audio/sound'
-import {newShared, UPGRADE_KINDS, zoneReward} from './core/progress'
+import {newShared, UPGRADE_KINDS} from './core/progress'
 import {decodeSave, encodeSave, type GameSave} from './core/save'
 import {AutoSave, readSave} from './game/saveStore'
 import {TOWNS} from './towns'
@@ -107,11 +107,14 @@ function start(isHost: boolean, config: RoomConfig) {
     },
     onZonesDone: zones => {
       sound.play(coop.world.complete ? 'town' : 'zone')
-      sound.play('coin')
       for (const z of zones) {
-        hud.toast(`${coop.world.town.zoneNames[z]} 洗乾淨了！金幣 +${zoneReward(coop.world.town.id)}`)
+        hud.toast(`${coop.world.town.zoneNames[z]} 洗乾淨了！`)
         if (game.scene.isActive('world')) (game.scene.getScene('world') as WorldScene).celebrateZone(z)
       }
+    },
+    onCoins: amount => {
+      sound.play('coin')
+      hud.toast(`金幣 +${amount}`)
     },
     onShared: shared => {
       const level = UPGRADE_KINDS.reduce((n, k) => n + shared.up[k], 0)

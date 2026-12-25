@@ -8,7 +8,7 @@ export type GameMsg =
   /** 房主結算的清洗批次 */
   | {t: 'w'; q: number; p: number; r: number; s: Stroke[]}
   /** 房主公布的共用進度 */
-  | {t: 'g'; g: Shared}
+  | {t: 'g'; g: Shared; e?: number}
   /** 表情 */
   | {t: 'e'; i: number}
   /** 加入者請房主購買升級 */

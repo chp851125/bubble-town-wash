@@ -47,7 +47,7 @@ function nearest(w: World, x: number, y: number, zone: number) {
 }
 
 /** 用模擬玩家把城鎮洗完，回傳秒數；onZone 可在分區完成時調整升級。 */
-export function simulate(w: World, count: number, sim: HostSim, speed = () => BALANCE.player.speed, onZone: (zone: number) => void = () => {}) {
+export function simulate(w: World, count: number, sim: HostSim, speed = () => BALANCE.player.speed, onTick: () => void = () => {}) {
   const bots: Bot[] = Array.from({length: count}, (_, i) => ({x: w.spawn.x + i * 20, y: w.spawn.y, ax: w.spawn.x, ay: w.spawn.y, goal: null}))
   let ticks = 0
   for (let zone = 0; zone < w.zones.length; zone++)
@@ -78,7 +78,7 @@ export function simulate(w: World, count: number, sim: HostSim, speed = () => BA
         }
         sim.setInput(slot, {x: b.x, y: b.y, aimX: b.ax, aimY: b.ay, spray})
       })
-      for (const z of sim.tick(w)?.finished ?? []) onZone(z)
+      if (sim.tick(w)) onTick()
       w.changed.length = 0
     }
   return (ticks * BALANCE.wash.tickMs) / 1000
