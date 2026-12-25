@@ -51,6 +51,12 @@ button.small { padding: 3px 10px; font-size: 14px; }
 #menu h1 { margin: 0; font-size: 38px; letter-spacing: 3px; color: var(--sky-dark); }
 #menu .lead { margin: 6px 0 20px; line-height: 1.6; }
 #menu label { display: block; margin: 12px 0 5px; font-weight: bold; }
+#menu h2 { margin: 0; font-size: 22px; }
+#menu input.code { text-transform: uppercase; letter-spacing: 3px; font-weight: bold; }
+#menu input.code::placeholder { letter-spacing: normal; font-weight: normal; }
+.buttons.stack { flex-direction: column; align-items: stretch; }
+.buttons[hidden], #menu form[hidden] { display: none; }
+button.big { padding: 12px; font-size: 19px; }
 #menu input { width: 100%; padding: 10px 12px; border: 1px solid var(--edge); border-radius: 8px; background: #fff; }
 .buttons { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 18px; }
 .status { min-height: 1.5em; margin: 14px 0 0; font-weight: bold; line-height: 1.5; }

@@ -1,10 +1,27 @@
-import {ROOF_RATIO, ROOF_TAPER, type Item, type ItemKind} from '../core/items'
+import {hash} from '../core/geometry'
+import {houseShape, ROOF_RATIO, roofParts, type Item, type ItemKind} from '../core/items'
 import {LINE, mix, type Pen} from './pen'
 
 export type Draw = (p: Pen, i: Item) => void
 
 const ROOFS = ['#c2604a', '#4f7aa3', '#c98b45', '#5b8f6a', '#80699f', '#b8627a', '#3f8585']
-const WALLS = ['#f7ecd2', '#f3efe4', '#f0d9c0', '#dfe9ef', '#f2dfdf', '#e6ecd2']
+/** 各城鎮的屋頂與牆面色票 */
+const HOUSE = {
+  flower: {
+    roof: ['#c2604a', '#4f7aa3', '#d9a03f', '#5b8f6a', '#80699f', '#c95f86', '#3f8585', '#de7a3c', '#55618f', '#8a9a46', '#a85560', '#4fa08a'],
+    wall: ['#f7ecd2', '#f7f6f0', '#f6cfae', '#cfe4f4', '#f5cdd5', '#d3ecc8', '#fbe59a', '#ded3f0', '#f0b49c', '#bfe0d6']
+  },
+  harbor: {
+    roof: ['#d0684a', '#2f6c9e', '#2f9a9a', '#e0735f', '#3d4f86', '#e89a46', '#6b8fb5', '#b64a52'],
+    wall: ['#fbf8ef', '#a9dbe0', '#fbdc7c', '#f4a08a', '#a8cdf0', '#f8c4a8', '#bfe8cd', '#f6e7c4']
+  },
+  snow: {
+    roof: ['#9c3f42', '#2f6150', '#4a618c', '#6f4a3a', '#6d4a74', '#4d5563', '#b0603a'],
+    wall: ['#b9855a', '#d8a86a', '#8f6247', '#efe3cc', '#b4554a', '#a9bccd', '#dcc6a4']
+  }
+}
+/** 依位置挑一個固定的選項 */
+const byPlace = <T,>(list: readonly T[], i: Item, seed: number) => list[Math.floor(hash(Math.round(i.x), Math.round(i.y), seed) * list.length)]
 const DOORS = ['#557fa6', '#a8523f', '#5d8a55', '#7a628f', '#b07a3a']
 const CARS = ['#e8b84a', '#d4654f', '#5a9fc4', '#7dab68', '#9a80b8']
 const PETALS = ['#ffffff', '#f28fae', '#f7cf52', '#b99add', '#ea7560']
@@ -81,11 +98,15 @@ const cross: Draw = (p, i) => {
   p.el(m[0], m[1], 9, 7, '#a8a49f', 2)
 }
 
+/** 同一個街區的鋪面同色，不同街區換一種石材。 */
+const blockPick = (list: readonly string[], i: Item, seed: number) => list[Math.floor(hash(Math.floor((i.x + i.w / 2) / 1200), Math.floor((i.y + i.h / 2) / 900), seed) * list.length)]
+
 const plaza: Draw = (p, i) => {
-  paving(p, i, '#e2cfae', 58, 38, 26)
-  p.outline(i.x + 9, i.y + 9, i.w - 18, i.h - 18, 19, '#fff3da', 5)
+  const base = blockPick(['#e2cfae', '#dcab94', '#c3c6cc', '#cf9a78', '#cbd0ae', '#e8d29a'], i, 631)
+  paving(p, i, base, 58, 38, 26)
+  p.outline(i.x + 9, i.y + 9, i.w - 18, i.h - 18, 19, tone(base, 0.55), 5)
 }
-const path: Draw = (p, i) => paving(p, i, '#d6c4a4', 34, 24, 10)
+const path: Draw = (p, i) => paving(p, i, blockPick(['#d6c4a4', '#c9b49a', '#bfc0bd', '#d2a98c'], i, 632), 34, 24, 10)
 
 /** 雪地花圃：覆雪的常綠灌木與紅莓果。 */
 const berries: Draw = (p, i) => {
@@ -154,34 +175,88 @@ function windowAt(p: Pen, x: number, y: number, w: number, h: number, shutter?: 
 }
 
 function roofShape(p: Pen, i: Item, color: string) {
-  const {x, y, w} = i
-  const bottom = y + i.h * ROOF_RATIO
-  const t = ROOF_TAPER
-  p.poly([x + t + 3, y + 14, x + w - t - 3, y + 14, x + w - 3, bottom, x + 3, bottom], color)
+  const {x, w} = i
+  const {shape} = houseShape(i)
+  const parts = roofParts(i)
+  const top = parts[0].y
+  const bottom = i.y + i.h * ROOF_RATIO
+  const first = parts[0]
+  const outline = [first.x + first.taper, top, first.x + first.w - first.taper, top]
+  if (shape === 'barn') outline.push(first.x + first.w, parts[1].y)
+  outline.push(x + w - (shape === 'flat' ? 10 : 3), bottom, x + (shape === 'flat' ? 10 : 3), bottom)
+  if (shape === 'flat') outline.splice(0, 4, first.x, top, first.x + first.w, top)
+  if (shape === 'barn') outline.push(first.x, parts[1].y)
+  if (shape === 'flat') rooftop(p, i, top, color)
+  p.poly(outline, color)
   p.clip(() => {
-    for (let r = 0, ry = y + 14; ry < bottom; ry += 11, r++) {
+    if (shape === 'flat') {
+      // 平屋頂鋪大塊防水磚
+      for (let ry = top; ry < bottom; ry += 24) p.stroke([x, ry, x + w, ry], tone(color, -0.2), 1.5)
+      for (let rx = x + 30; rx < x + w; rx += 46) p.stroke([rx, top, rx, bottom], tone(color, -0.2), 1.2)
+      return
+    }
+    const round = hash(Math.round(x), Math.round(i.y), 603) > 0.6
+    for (let r = 0, ry = top; ry < bottom; ry += 11, r++) {
       for (let rx = x + (r % 2) * 9 - 18; rx < x + w; rx += 18) {
         const v = p.rnd(rx, r, 9)
-        p.rr(rx, ry, 18, 11, 0, v > 0.62 ? tone(color, (v - 0.62) * 0.7) : v < 0.4 ? tone(color, (v - 0.4) * 0.5) : color, 0)
-        p.stroke([rx, ry, rx, ry + 11], tone(color, -0.34), 1.1)
+        p.rr(rx, ry, 18, round ? 14 : 11, round ? [0, 0, 9, 9] : 0, v > 0.62 ? tone(color, (v - 0.62) * 0.7) : v < 0.4 ? tone(color, (v - 0.4) * 0.5) : color, round ? 1.6 : 0)
+        if (!round) p.stroke([rx, ry, rx, ry + 11], tone(color, -0.34), 1.1)
       }
+      if (round) continue
       p.stroke([x, ry, x + w, ry], tone(color, -0.42), 1.5)
       p.stroke([x, ry + 1.6, x + w, ry + 1.6], tone(color, 0.16), 0.8)
     }
-    p.poly([x, y, x + w * 0.42, y, x + w * 0.2, bottom, x, bottom], 'rgba(255,240,190,.16)', 0)
+    p.poly([x, i.y, x + w * 0.42, i.y, x + w * 0.2, bottom, x, bottom], 'rgba(255,240,190,.16)', 0)
     // 右側壓暗，讓屋頂有體積
-    p.poly([x + w * 0.76, y, x + w + 5, y, x + w + 5, bottom, x + w * 0.84, bottom], 'rgba(35,45,95,.2)', 0)
+    p.poly([x + w * 0.76, i.y, x + w + 5, i.y, x + w + 5, bottom, x + w * 0.84, bottom], 'rgba(35,45,95,.2)', 0)
   })
-  p.shadow(x + w / 2, y + 22, w * 0.3, 3)
-  p.rr(x + t - 4, y + 7, w - t * 2 + 8, 13, 6, tone(color, -0.13), 3)
+  const ridgeX = first.x + first.taper - 4
+  const ridgeW = first.w - first.taper * 2 + 8
+  if (shape === 'gable') {
+    // 山形屋頂的白色封簷板與圓窗
+    p.stroke([x + 6, bottom - 4, x + w / 2 - 6, top + 2, x + w / 2 + 6, top + 2, x + w - 6, bottom - 4], '#fffaf0', 9)
+    const cy = top + (bottom - top) * 0.55
+    p.el(x + w / 2, cy, 23, 23, '#ffffff', 3)
+    p.el(x + w / 2, cy, 17, 17, GLASS, 2)
+    p.stroke([x + w / 2 - 17, cy, x + w / 2 + 17, cy], '#ffffff', 3)
+    p.stroke([x + w / 2, cy - 17, x + w / 2, cy + 17], '#ffffff', 3)
+  } else if (shape === 'flat') p.rr(first.x - 4, top - 8, first.w + 8, 14, 5, tone(color, 0.45), 3)
+  else {
+    p.shadow(x + w / 2, top + 8, w * 0.3, 3)
+    p.rr(ridgeX, top - 7, ridgeW, 13, 6, tone(color, -0.13), 3)
+    if (shape === 'barn') p.stroke([x + w * 0.14, parts[1].y, x + w * 0.86, parts[1].y], '#fffaf0', 5)
+  }
   p.rr(x - 1, bottom - 5, w + 2, 11, 5, '#ffffff', 3)
   if (p.snowy) {
-    snowCap(p, x + t - 6, y + 10, w - t * 2 + 12, 26)
+    if (shape === 'gable') p.stroke([x + w * 0.3, top + (bottom - top) * 0.42, x + w / 2, top, x + w * 0.7, top + (bottom - top) * 0.42], '#f4f8fb', 14)
+    else snowCap(p, ridgeX - 2, top - 4, ridgeW + 4, shape === 'flat' ? 14 : 24)
     snowCap(p, x - 2, bottom - 8, w + 4, 13)
   }
 }
 
-function wallShape(p: Pen, i: Item, color: string, brick: boolean) {
+/** 平屋頂上的水塔、盆栽或遮陽傘（畫在屋頂後緣）。 */
+function rooftop(p: Pen, i: Item, edge: number, color: string) {
+  const kind = byPlace(['tank', 'garden', 'parasol'], i, 604)
+  const cx = i.x + i.w * byPlace([0.28, 0.5, 0.72], i, 605)
+  if (kind === 'tank') {
+    for (const d of [-18, 14]) p.rr(cx + d, edge - 18, 5, 22, 1, '#7c5636', 2)
+    p.rr(cx - 24, edge - 48, 48, 34, 9, '#b9c4cc', 3)
+    p.el(cx, edge - 48, 24, 7, '#dbe3e8', 2.5)
+  } else if (kind === 'garden') {
+    for (const d of [-52, 0, 52]) {
+      p.rr(cx + d - 14, edge - 15, 28, 18, 4, '#bd7350', 2.5)
+      p.foliage([[cx + d, edge - 24, 15], [cx + d - 9, edge - 17, 9], [cx + d + 9, edge - 17, 9]], '#5f9f50')
+    }
+  } else {
+    p.rr(cx - 3, edge - 40, 6, 44, 2, '#8a6446', 2)
+    p.poly([cx - 44, edge - 30, cx, edge - 56, cx + 44, edge - 30], tone(color, 0.3), 3)
+    p.poly([cx - 14, edge - 30, cx, edge - 56, cx + 14, edge - 30], '#fffaf0', 2)
+  }
+}
+
+type Siding = 'plaster' | 'brick' | 'plank' | 'timber' | 'stripe'
+
+function wallShape(p: Pen, i: Item, color: string, siding: Siding) {
   const top = i.y + i.h * ROOF_RATIO - 8
   const bottom = i.y + i.h - 6
   const x = i.x + 14
@@ -189,11 +264,24 @@ function wallShape(p: Pen, i: Item, color: string, brick: boolean) {
   p.shadow(i.x + i.w / 2 + 5, bottom + 3, i.w / 2, 13)
   p.rr(x, top, w, bottom - top, [0, 0, 6, 6], color)
   p.clip(() => {
-    for (let k = 0; k < 16; k++) {
-      const bx = x + p.rnd(k, i.x, 21) * (w - 24)
-      const by = top + 14 + p.rnd(k, i.y, 22) * (bottom - top - 30)
-      p.stroke([bx, by, bx + 14, by], tone('#e0bb8c', brick ? -0.05 : 0.25), 2.2)
-      if (brick) p.stroke([bx + 7, by, bx + 7, by + 7], tone('#e0bb8c', -0.05), 2.2)
+    if (siding === 'plank') for (let y = top + 27; y < bottom; y += 13) p.stroke([x, y, x + w, y], tone(color, -0.2), 1.8)
+    else if (siding === 'stripe') for (let bx = x + 8; bx < x + w; bx += 30) p.rr(bx, top, 13, bottom - top, 0, tone(color, 0.4), 0)
+    else if (siding === 'brick')
+      for (let r = 0, y = top + 14; y < bottom; y += 12, r++) {
+        p.stroke([x, y, x + w, y], tone(color, 0.35), 1.6)
+        for (let bx = x + (r % 2) * 13; bx < x + w; bx += 26) p.stroke([bx, y, bx, y + 12], tone(color, 0.35), 1.6)
+      }
+    else
+      for (let k = 0; k < 16; k++) {
+        const bx = x + p.rnd(k, i.x, 21) * (w - 24)
+        const by = top + 14 + p.rnd(k, i.y, 22) * (bottom - top - 30)
+        p.stroke([bx, by, bx + 14, by], tone(color, -0.14), 2.2)
+      }
+    if (siding === 'timber') {
+      const beam = '#7c5636'
+      for (const bx of [x + 4, x + w * 0.25, x + w * 0.75, x + w - 4]) p.stroke([bx, top, bx, bottom], beam, 7)
+      p.stroke([x, top + 24, x + w, top + 24], beam, 7)
+      for (const [a, b] of [[x + 4, x + w * 0.25], [x + w - 4, x + w * 0.75]]) p.stroke([a, bottom - 12, b, top + 24], beam, 5)
     }
     p.rr(x - 4, top, w + 8, 19, 0, 'rgba(40,50,95,.24)', 0)
     for (let bx = x - 6, k = 0; bx < x + w; bx += 25, k++) p.rr(bx, bottom - 14, 23, 17, 5, k % 2 ? '#b5afa7' : STONE, 2)
@@ -234,24 +322,48 @@ function dormer(p: Pen, cx: number, bottom: number, wall: string, roof: string) 
   p.poly([cx - 45, bottom - 37, cx, bottom - 84, cx + 45, bottom - 37, cx + 36, bottom - 31, cx, bottom - 67, cx - 36, bottom - 31], tone(roof, -0.1), 3)
 }
 
+type WindowStyle = 'square' | 'arched' | 'round' | 'wide'
+
+function styledWindow(p: Pen, style: WindowStyle, cx: number, bottom: number, accent: string) {
+  if (style === 'square') return windowAt(p, cx - 17, bottom - 66, 34, 32, accent)
+  if (style === 'wide') return windowAt(p, cx - 25, bottom - 64, 50, 30)
+  if (style === 'round') {
+    p.el(cx, bottom - 48, 21, 21, '#ffffff', 3)
+    p.el(cx, bottom - 48, 15, 15, GLASS, 2)
+  } else {
+    p.rr(cx - 19, bottom - 72, 38, 46, [19, 19, 4, 4], '#ffffff', 3)
+    p.rr(cx - 14, bottom - 67, 28, 37, [14, 14, 2, 2], GLASS, 2)
+  }
+  p.stroke([cx, bottom - (style === 'round' ? 63 : 67), cx, bottom - (style === 'round' ? 33 : 30)], '#ffffff', 3.5)
+  p.stroke([cx - 15, bottom - 48, cx + 15, bottom - 48], '#ffffff', 3.5)
+}
+
 const house: Draw = (p, i) => {
   const n = i.c ?? 0
-  const roof = pick(ROOFS, n)
-  const wall = pick(WALLS, n + Math.floor(n / 6))
+  const colors = HOUSE[p.theme]
+  const roof = byPlace(colors.roof, i, 611)
+  const wall = byPlace(colors.wall, i, 612)
   const door = pick(DOORS, n)
-  const {bottom, x, w} = wallShape(p, i, wall, n % 3 === 1)
-  chimney(p, i.x + i.w * (n % 2 ? 0.2 : 0.72), i.y - 6)
+  const siding = byPlace<Siding>(p.snowy ? ['plank', 'plank', 'timber', 'brick'] : ['plaster', 'plaster', 'brick', 'plank', 'timber', 'stripe'], i, 613)
+  const style = byPlace<WindowStyle>(['square', 'square', 'arched', 'round', 'wide'], i, 614)
+  const {bottom, x, w} = wallShape(p, i, wall, siding)
+  const {shape, drop} = houseShape(i)
+  if (shape === 'slope' || shape === 'barn') chimney(p, i.x + i.w * (n % 2 ? 0.2 : 0.72), i.y - 6 + drop)
   roofShape(p, i, roof)
   const cx = i.x + i.w / 2
   const eave = i.y + i.h * ROOF_RATIO - 5
-  if (n % 3 !== 2 && i.w >= 220) dormer(p, cx, eave, wall, roof)
-  else for (const q of i.w > 260 ? [0.32, 0.68] : [0.5]) dormer(p, i.x + i.w * q, eave - 8, wall, roof)
+  if (shape === 'slope') {
+    if (n % 3 !== 2 && i.w >= 220) dormer(p, cx, eave, wall, roof)
+    else for (const q of i.w > 260 ? [0.32, 0.68] : [0.5]) dormer(p, i.x + i.w * q, eave - 8, wall, roof)
+  } else if (shape === 'barn') dormer(p, cx, eave, wall, roof)
   // 門、門燈與階梯
   p.rr(cx - 34, bottom - 7, 68, 13, 5, STONE, 3)
-  p.rr(cx - 25, bottom - 70, 50, 65, [23, 23, 2, 2], '#ffffff', 3)
-  p.rr(cx - 19, bottom - 64, 38, 59, [18, 18, 2, 2], door, 2.5)
-  p.rr(cx - 10, bottom - 53, 20, 18, [10, 10, 3, 3], GLASS, 2)
+  const arched = style === 'arched' || style === 'round'
+  p.rr(cx - 25, bottom - 70, 50, 65, arched ? [23, 23, 2, 2] : 4, '#ffffff', 3)
+  p.rr(cx - 19, bottom - 64, 38, 59, arched ? [18, 18, 2, 2] : 2, door, 2.5)
+  p.rr(cx - 10, bottom - 53, 20, 18, arched ? [10, 10, 3, 3] : 3, GLASS, 2)
   p.el(cx + 12, bottom - 25, 3, 3, '#ffe08a', 1.5)
+  if (!arched) p.poly([cx - 36, bottom - 70, cx - 24, bottom - 84, cx + 24, bottom - 84, cx + 36, bottom - 70], tone(roof, 0.1), 3)
   for (const s of [-1, 1]) {
     p.rr(cx + s * 40 - 9, bottom - 14, 18, 16, 4, '#bd7350', 2.5)
     p.foliage([[cx + s * 40, bottom - 24, 10], [cx + s * 40 - 7, bottom - 17, 7], [cx + s * 40 + 7, bottom - 17, 7]], '#5f9f50')
@@ -262,10 +374,9 @@ const house: Draw = (p, i) => {
   const count = space > 105 ? 2 : 1
   for (let k = 0; k < count; k++) {
     const off = (space / count) * (k + 0.5)
-    windowAt(p, x + off - 17, bottom - 66, 34, 32, tone(door, -0.05))
-    windowAt(p, x + w - off - 17, bottom - 66, 34, 32, tone(door, -0.05))
+    for (const wx of [x + off, x + w - off]) styledWindow(p, style, wx, bottom, tone(door, -0.05))
   }
-  if (n % 2) ivy(p, x + 3, eave + 10, bottom)
+  if (n % 2 && siding !== 'timber') ivy(p, x + 3, eave + 10, bottom)
 }
 
 function ivy(p: Pen, x: number, top: number, bottom: number) {
@@ -277,13 +388,15 @@ function ivy(p: Pen, x: number, top: number, bottom: number) {
 
 const shop: Draw = (p, i) => {
   const n = i.c ?? 0
-  const roof = pick(ROOFS, n)
-  const {bottom, x, w} = wallShape(p, i, pick(['#ffd9bd', '#fff0c9', '#dff0ff', '#e9f5d6'], n), true)
+  const colors = HOUSE[p.theme]
+  const roof = byPlace(colors.roof, i, 611)
+  const {bottom, x, w} = wallShape(p, i, byPlace(colors.wall, i, 612), byPlace<Siding>(['plaster', 'brick', 'plank', 'stripe'], i, 613))
+  const {shape, drop} = houseShape(i)
   const eave = i.y + i.h * ROOF_RATIO
   const cx = i.x + i.w / 2
-  chimney(p, i.x + i.w * 0.14 + 10, i.y - 4)
+  if (shape === 'slope' || shape === 'barn') chimney(p, i.x + i.w * 0.14 + 10, i.y - 4 + drop)
   roofShape(p, i, roof)
-  for (const q of i.w > 300 ? [0.22, 0.5, 0.78] : [0.28, 0.72]) dormer(p, i.x + i.w * q, eave - 48, '#fffaf0', roof)
+  if (shape === 'slope') for (const q of i.w > 300 ? [0.22, 0.5, 0.78] : [0.28, 0.72]) dormer(p, i.x + i.w * q, eave - 48, '#fffaf0', roof)
   // 招牌板
   p.rr(cx - w * 0.44, eave - 46, w * 0.88, 46, 8, '#fff3d0')
   p.text(i.t ?? '', cx, eave - 22, 34, w * 0.82)
@@ -368,35 +481,44 @@ const sign: Draw = (p, i) => {
   p.foliage([[x + w * 0.2, y + h - 6, 7], [x + w * 0.3, y + h - 7, 6], [x + w * 0.76, y + h - 6, 7]], '#5f9f50')
 }
 
+const LEAVES = {
+  green: ['#5f9f4e', '#86bb62', '#ff7f6e'],
+  pink: ['#e89ab4', '#f6c3d3', '#fff3f8'],
+  orange: ['#d98a42', '#efb765', '#e8705c'],
+  yellow: ['#e2bd3f', '#f4dc72', '#fff6c0'],
+  lavender: ['#a58cc9', '#c6b2e2', '#f4ecff'],
+  deep: ['#3f7d5a', '#66a272', '#ffd76b'],
+  lime: ['#8cb53f', '#b4d565', '#ffffff'],
+  red: ['#c4574a', '#e08366', '#ffd0a0']
+}
+
 const tree: Draw = (p, i) => {
   const s = i.w / 100
   const cx = i.x + i.w / 2
   const base = i.y + i.h - 12
-  const [main, light, fruit] = pick(
-    [
-      ['#5f9f4e', '#86bb62', '#ff7f6e'],
-      ['#e89ab4', '#f6c3d3', '#fff3f8'],
-      ['#d98a42', '#efb765', '#e8705c']
-    ],
-    i.c
-  )
-  p.shadow(cx + 5, base + 3, 38 * s, 11 * s)
-  p.poly([cx - 11 * s, base + 3, cx - 7 * s, base - 42 * s, cx + 7 * s, base - 42 * s, cx + 12 * s, base + 3], '#8d6544')
+  const kinds = Object.keys(LEAVES) as (keyof typeof LEAVES)[]
+  const [main, light, fruit] = LEAVES[byPlace<keyof typeof LEAVES>(['green', 'green', ...kinds], i, 621)]
+  const form = byPlace(['round', 'round', 'tall', 'wide', 'puff'], i, 622)
+  p.shadow(cx + 5, base + 3, (form === 'wide' ? 46 : 38) * s, 11 * s)
+  const trunk = form === 'wide' || form === 'puff' ? 66 : 42
+  p.poly([cx - 11 * s, base + 3, cx - 6 * s, base - trunk * s, cx + 6 * s, base - trunk * s, cx + 12 * s, base + 3], '#8d6544')
   p.stroke([cx - 2 * s, base - 8, cx - 1 * s, base - 24 * s], '#6a4a34', 2)
   const top = i.y + 34 * s
-  p.foliage(
-    [
-      [cx, top, 30 * s],
-      [cx - 25 * s, top + 18 * s, 23 * s],
-      [cx + 25 * s, top + 18 * s, 23 * s],
-      [cx - 13 * s, top + 36 * s, 23 * s],
-      [cx + 14 * s, top + 36 * s, 23 * s]
-    ],
-    main
-  )
-  for (let k = 0; k < 8; k++) {
-    const x = cx + (p.rnd(k, i.x, 1) - 0.5) * 66 * s
-    const y = top + (p.rnd(k, i.y, 2) - 0.2) * 54 * s
+  // 各樹形的葉團：[x 偏移, y 偏移, 半徑]
+  const blobs: Record<string, number[][]> = {
+    round: [[0, 0, 30], [-25, 18, 23], [25, 18, 23], [-13, 36, 23], [14, 36, 23]],
+    tall: [[0, -14, 17], [0, 6, 23], [-7, 30, 24], [8, 34, 23], [0, 54, 22]],
+    wide: [[0, 4, 28], [-32, 18, 22], [32, 18, 22], [-12, 20, 23], [14, 22, 23]],
+    puff: [[0, -4, 27], [-28, 40, 19], [28, 34, 21]]
+  }
+  if (form === 'puff') for (const d of [-26, 26]) p.stroke([cx, base - 40 * s, cx + d * s, top + 40 * s], '#8d6544', 6 * s)
+  const circles = blobs[form].map(([dx, dy, r]): [number, number, number] => [cx + dx * s, top + dy * s, r * s])
+  if (form === 'puff') for (const c of circles) p.foliage([c], main)
+  else p.foliage(circles, main)
+  for (let k = 0; k < 10; k++) {
+    const [bx, by, r] = circles[k % circles.length]
+    const x = bx + (p.rnd(k, i.x, 1) - 0.5) * r * 1.3
+    const y = by + (p.rnd(k, i.y, 2) - 0.5) * r * 1.3
     if (k % 2) p.el(x, y, 3.6 * s, 3.6 * s, fruit, 1.8)
     else p.el(x, y, 4 * s, 2.6 * s, light, 0)
   }
@@ -412,7 +534,7 @@ const bush: Draw = (p, i) => {
     const cx = x + r + 4 + ((w - 2 * r - 8) * k) / Math.max(1, n - 1)
     circles.push([cx, y + h - r - 6, r], [cx + r * 0.3, y + h * 0.42 - (k % 2) * 4, r * 0.88])
   }
-  p.foliage(circles.filter(c => c[0] + c[2] < x + w), '#5b9a4c')
+  p.foliage(circles.filter(c => c[0] + c[2] < x + w), byPlace(['#5b9a4c', '#5b9a4c', '#3f7d5a', '#8aab48', '#6f9a78'], i, 623))
   if (p.snowy) snowCap(p, x + 12, y + h * 0.26, w - 24, 9)
   else for (let k = 0; k < w / 15; k++) p.flower(x + 14 + p.rnd(k, x, 7) * (w - 28), y + h * 0.35 + p.rnd(k, y, 8) * h * 0.4, pick(PETALS, k + (x | 0)), 0.7)
 }
@@ -420,11 +542,22 @@ const bush: Draw = (p, i) => {
 const fence: Draw = (p, i) => {
   const {x, y, w, h} = i
   p.shadow(x + w / 2, y + h - 3, w / 2, 5)
+  // 同一戶左右兩段用同一種
+  const kind = Math.floor(hash(Math.floor(x / 330), Math.round(y), 624) * 4)
+  if (kind === 1) {
+    p.foliage(Array.from({length: Math.max(2, Math.round(w / 22))}, (_, k): [number, number, number] => [Math.min(x + w - 14, x + 14 + k * 22), y + h - 17, 15]), '#4f8a48')
+    return
+  }
+  if (kind === 2) {
+    for (let r = 0; r < 2; r++)
+      for (let px = x + r * 11; px < x + w - 8; px += 23) p.rr(px, y + h - 30 + r * 14, Math.min(22, x + w - px), 14, 5, (px + r) % 3 ? STONE : '#aaa59f', 2)
+    return
+  }
   for (const q of [0.42, 0.7]) p.rr(x, y + h * q - 4, w, 8, 3, '#fffaf0', 2.5)
   const n = Math.max(2, Math.round(w / 19))
   for (let k = 0; k <= n; k++) {
     const px = x + ((w - 11) * k) / n
-    p.poly([px, y + h - 3, px, y + 10, px + 5.5, y + 2, px + 11, y + 10, px + 11, y + h - 3], p.snowy ? '#a87a50' : '#ffffff', 2.5)
+    p.poly([px, y + h - 3, px, y + 10, px + 5.5, y + 2, px + 11, y + 10, px + 11, y + h - 3], p.snowy || kind === 3 ? '#a87a50' : '#ffffff', 2.5)
     if (p.snowy) p.el(px + 5.5, y + 5, 7, 5, '#f4f8fb', 1.5)
   }
 }
@@ -465,7 +598,7 @@ const HALL_ROOF = '#8a4b45'
 
 /** 大型公共建築：寬屋頂、中央山牆與立柱。 */
 const hall: Draw = (p, i) => {
-  const {bottom, x, w} = wallShape(p, i, '#f1e6cf', false)
+  const {bottom, x, w} = wallShape(p, i, '#f1e6cf', 'plaster')
   const eave = i.y + i.h * ROOF_RATIO
   const cx = i.x + i.w / 2
   roofShape(p, i, pick([HALL_ROOF, ...ROOFS], i.c))
@@ -734,7 +867,8 @@ const palm: Draw = (p, i) => {
     const ey = ty + Math.sin(a) * L * 0.62 + 16
     const mx = tx + Math.cos(a) * L * 0.6
     const my = ty + Math.sin(a) * L * 0.7 - 14
-    const color = light ? '#7dae4c' : '#4f8540'
+    const [dk, lt] = byPlace([['#4f8540', '#7dae4c'], ['#2f7a62', '#58a884'], ['#6f8a35', '#a9b94a']], i, 626)
+    const color = light ? lt : dk
     for (let t = 0.12; t < 1; t += 0.085) {
       const u = 1 - t
       const x = u * u * tx + 2 * u * t * mx + t * t * ex
@@ -804,7 +938,7 @@ const pine: Draw = (p, i) => {
     const r = i.w * (0.2 + k * 0.095)
     const pts = [cx, y0]
     for (let s = 0; s <= 6; s++) pts.push(cx + r - (s * r) / 3, y1 + (s % 2 ? -7 : 4))
-    p.poly(pts, k % 2 ? '#3f7358' : '#488062')
+    p.poly(pts, tone(byPlace(['#3f7358', '#2f6b6a', '#4f7a45', '#4a6f8a'], i, 625), k % 2 ? -0.06 : 0.04))
     p.poly([cx, y0, cx - r * 0.62, y0 + (y1 - y0) * 0.66, cx - r * 0.28, y0 + (y1 - y0) * 0.56, cx - 2, y0 + (y1 - y0) * 0.7, cx + r * 0.2, y0 + (y1 - y0) * 0.4], '#f4f8fb', 0)
   }
 }

@@ -18,6 +18,9 @@ export function drawGround(p: Pen, theme: Theme, r: Rect) {
         draw((gx + p.rnd(gx, gy, seed)) * size, (gy + p.rnd(gx, gy, seed + 1)) * size, p.rnd(gx, gy, seed + 2))
   }
   scatter(150, 31, (x, y, v) => p.glow(x, y, 60 + v * 60, 30 + v * 26, v > 0.35 ? g.patch : g.dark, v > 0.35 ? 0.75 : 0.28))
+  // 更大範圍的色調變化，每一帶看起來不一樣
+  const tints = {flower: ['#c9d463', '#5c9a63', '#d9c46a', '#7fb87a'], harbor: ['#f0c48e', '#f6e8c4', '#d3c08a', '#e8b6a0'], snow: ['#c4d8ee', '#ffffff', '#d8d2ec', '#cfe6ea']}[theme]
+  scatter(520, 35, (x, y, v) => p.glow(x, y, 300 + v * 160, 210 + v * 100, tints[Math.floor(v * 4)], 0.5))
   if (theme === 'flower') {
     // 短草葉：受光與背光交錯，密度夠高才有草地的質感
     scatter(13, 41, (x, y, v) => p.stroke([x, y, x + v * 5 - 2, y - 4 - v * 6], v > 0.55 ? '#b9d67c' : g.dark, 1.2))
