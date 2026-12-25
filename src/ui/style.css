@@ -1,0 +1,22 @@
+:root {
+  --line: #5b4038;
+  --paper: #fff8ec;
+  --pink: #ffb3cf;
+  --sun: #ffc52e;
+  --sky: #6fcdf5;
+  --leaf: #8fd08a;
+  font-family: 'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', sans-serif;
+  color: var(--line);
+}
+html, body, #game { margin: 0; height: 100%; overflow: hidden; background: #8fbb60; }
+#game canvas { display: block; cursor: crosshair; }
+#hud { position: fixed; inset: 0; pointer-events: none; }
+.sticker {
+  background: var(--paper);
+  border: 3px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 4px 0 rgba(70, 40, 30, 0.25);
+  padding: 8px 14px;
+  font-weight: bold;
+}
+#progress { position: absolute; top: 14px; left: 14px; }
