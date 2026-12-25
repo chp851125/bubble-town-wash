@@ -50,6 +50,12 @@ export class World {
     }
   }
 
+  /** 這個位置是否還有頑固污垢。 */
+  toughAt(p: Point): boolean {
+    const at = this.locate(Math.floor(p.x / cell), Math.floor(p.y / cell))
+    return !!at && at.zone.tough[at.index] !== 0 && at.zone.level[at.index] > 0
+  }
+
   zoneProgress(i: number): number {
     const z = this.zones[i]
     return z.total === 0 ? 1 : 1 - z.remaining / z.total

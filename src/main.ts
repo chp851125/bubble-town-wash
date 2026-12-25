@@ -6,6 +6,9 @@ import {CLOSE_TEXT, Session} from './net/session'
 import type {RoomConfig} from './net/transport'
 import {connectTrystero} from './net/trysteroTransport'
 import {WorldScene} from './render/worldScene'
+import {newShared, zoneReward} from './core/progress'
+import {decodeSave, encodeSave, type GameSave} from './core/save'
+import {AutoSave, readSave} from './game/saveStore'
 import {TOWNS} from './towns'
 import {Hud} from './ui/hud'
 import {Menu} from './ui/menu'
@@ -38,11 +41,32 @@ const menu = new Menu({
   onCancel: () => session?.leave()
 })
 let current: Coop | null = null
-const hud = new Hud(
-  () => session?.leave(),
-  (id, restart) => void current?.travel(id, restart)
-)
+let autoSave: AutoSave | null = null
+const hud = new Hud({
+  onLeave: () => session?.leave(),
+  onTravel: (id, restart) => void current?.travel(id, restart),
+  onBuy: k => current?.buy(k),
+  save: {
+    exportCode: () => (current ? encodeSave(current.toSave()) : Promise.reject(new Error('尚未開始遊戲'))),
+    importCode: async code => {
+      replaceProgress(await decodeSave(code, TOWNS))
+    },
+    reset: () => replaceProgress({shared: newShared(), town: TOWNS[0].id, worlds: new Map()})
+  }
+})
 document.body.append(hud.root, menu.root)
+
+function startAutoSave(coop: Coop) {
+  autoSave ??= new AutoSave(coop, () => hud.toast('無法自動存檔，請用「存檔」匯出備份'))
+}
+
+/** 房主主動匯入或重新開始：取代進度，並恢復自動存檔。 */
+function replaceProgress(save: GameSave) {
+  if (!current) return
+  current.load(save)
+  hud.setBanner('')
+  startAutoSave(current)
+}
 
 function start(isHost: boolean, config: RoomConfig) {
   menu.setBusy(true, isHost ? '正在開房…' : '正在尋找房間，通常需要幾秒鐘…')
@@ -71,20 +95,20 @@ function start(isHost: boolean, config: RoomConfig) {
   const coop: Coop = new Coop(s, TOWNS[0], TOWNS, {
     onWorld: world => {
       hud.toast(`抵達 ${world.town.name}`)
-      hud.towns.update(coop, s.isHost)
+      hud.refresh(coop, s.isHost)
       if (game.scene.isActive('world')) (game.scene.getScene('world') as WorldScene).loadWorld(world)
     },
     onZonesDone: zones => {
       for (const z of zones) {
-        hud.toast(`${coop.world.town.zoneNames[z]} 洗乾淨了！`)
+        hud.toast(`${coop.world.town.zoneNames[z]} 洗乾淨了！金幣 +${zoneReward(coop.world.town.id)}`)
         if (game.scene.isActive('world')) (game.scene.getScene('world') as WorldScene).celebrateZone(z)
       }
     },
-    onShared: () => hud.towns.update(coop, s.isHost),
+    onShared: () => hud.refresh(coop, s.isHost),
     onTownDone: town => {
       const next = TOWNS[TOWNS.indexOf(town) + 1]
       hud.toast(next ? `${town.name} 全部洗乾淨！${next.name} 解鎖了` : `${town.name} 全部洗乾淨！三座城鎮都亮晶晶了`)
-      hud.towns.update(coop, s.isHost)
+      hud.refresh(coop, s.isHost)
       hud.towns.open()
     }
   })
@@ -101,18 +125,38 @@ function start(isHost: boolean, config: RoomConfig) {
     hud.root.hidden = false
     hud.setRoom(config.roomId)
     hud.setRoster(s.roster, s.slot)
-    hud.towns.update(coop, isHost)
+    hud.refresh(coop, isHost)
     game.scene.start('world', {hud, coop})
   }
   const exit = (message: string) => {
     stopTicker()
+    autoSave?.stop()
+    autoSave = null
     session = null
     current = null
     game.scene.stop('world')
     hud.root.hidden = true
     menu.show(message)
   }
-  if (isHost) enter()
+  if (isHost) void openHost()
+
+  /** 房主先讀回上次進度再進場。讀不出來時不啟用自動存檔，以免蓋掉原本的資料。 */
+  async function openHost() {
+    const code = readSave()
+    let damaged = false
+    if (code) {
+      try {
+        coop.load(await decodeSave(code, TOWNS))
+      } catch (e) {
+        console.error('存檔無法讀取', e)
+        damaged = true
+      }
+    }
+    if (session !== s) return
+    enter()
+    if (damaged) hud.setBanner('上次的存檔讀不出來，這次的進度不會自動儲存。可到「存檔」匯入備份或重新開始')
+    else startAutoSave(coop)
+  }
 }
 
 window.addEventListener('pagehide', () => session?.leave())

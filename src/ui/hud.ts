@@ -1,8 +1,12 @@
+import type {UpgradeKind} from '../core/progress'
 import type {World} from '../core/world'
 import type {RosterEntry} from '../net/protocol'
 import {HEROES} from '../render/sprites'
 import {h} from './dom'
 import {TownPanel, type TravelHandler} from './townPanel'
+import type {Coop} from '../game/coop'
+import {SavePanel, type SaveActions} from './savePanel'
+import {ShopPanel} from './shopPanel'
 import {Minimap} from './minimap'
 
 const percent = (v: number) => Math.min(v < 1 ? 99 : 100, Math.floor(v * 100))
@@ -34,19 +38,26 @@ export class Hud {
   private toasts = h('div', {id: 'toasts', role: 'status'})
 
   readonly towns: TownPanel
+  readonly shop: ShopPanel
+  readonly save: SavePanel
+  private coins = h('b')
 
-  constructor(onLeave: () => void, onTravel: TravelHandler) {
-    this.towns = new TownPanel(onTravel)
+  constructor(actions: {onLeave: () => void; onTravel: TravelHandler; onBuy: (k: UpgradeKind) => void; save: SaveActions}) {
+    this.towns = new TownPanel(actions.onTravel)
+    this.shop = new ShopPanel(actions.onBuy)
+    this.save = new SavePanel(actions.save)
     this.root = h(
       'div',
       {id: 'hud', hidden: true},
-      h('div', {id: 'progress', class: 'sticker'}, this.town.root, this.zone.root),
-      h('div', {id: 'room-info', class: 'sticker'}, h('div', {class: 'row'}, this.roomTag, h('button', {type: 'button', class: 'plain small', onClick: onLeave}, '離開')), this.players),
-      h('div', {id: 'actions'}, this.towns.button),
+      h('div', {id: 'progress', class: 'sticker'}, h('div', {class: 'row', id: 'coins'}, h('span', {}, '金幣'), this.coins), this.town.root, this.zone.root),
+      h('div', {id: 'room-info', class: 'sticker'}, h('div', {class: 'row'}, this.roomTag, h('button', {type: 'button', class: 'plain small', onClick: actions.onLeave}, '離開')), this.players),
+      h('div', {id: 'actions'}, this.shop.button, this.towns.button, this.save.button),
       this.minimap.root,
       this.toasts,
       this.banner,
-      this.towns.root
+      this.towns.root,
+      this.shop.root,
+      this.save.root
     )
   }
 
@@ -62,6 +73,15 @@ export class Hud {
         return h('li', {}, dot, `${HEROES[p.slot].name}${p.slot === 0 ? '（房主）' : ''}${p.slot === mySlot ? '・你' : ''}`)
       })
     )
+  }
+
+  /** 共用進度或所在城鎮改變時更新所有面板。 */
+  refresh(coop: Coop, isHost: boolean) {
+    const text = String(coop.shared.coins)
+    if (this.coins.textContent !== text) this.coins.textContent = text
+    this.towns.update(coop, isHost)
+    this.shop.update(coop.shared)
+    this.save.update(isHost)
   }
 
   setProgress(world: World, zone: number) {

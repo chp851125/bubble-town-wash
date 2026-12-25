@@ -91,3 +91,9 @@ dialog h2 { margin: 0; font-size: 24px; color: var(--sky-dark); }
 .towns li { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 62px; padding: 10px 14px; background: #fffdf6; border: 1px solid var(--edge); border-radius: 10px; }
 .towns li b { display: block; font-size: 18px; }
 .towns .locked { opacity: 0.6; }
+#coins b { color: #a56d12; font-size: 20px; }
+.pips { display: flex; gap: 5px; margin-top: 6px; }
+.pips i { width: 22px; height: 7px; border-radius: 4px; background: #ddcfae; }
+.pips .on { background: var(--sky); }
+.towns .hint { display: block; }
+textarea { width: 100%; margin-top: 6px; padding: 10px; font: 13px/1.5 Consolas, monospace; color: inherit; border: 1px solid var(--edge); border-radius: 8px; background: #fff; resize: vertical; }

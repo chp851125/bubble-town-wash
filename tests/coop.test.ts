@@ -144,6 +144,15 @@ describe('解鎖與換城鎮', () => {
     expect(guest.done).toEqual([0])
     expect(guest.coop.shared.cleared).toEqual(['practice'])
 
+    // 洗完分區與城鎮都有金幣，加入者可以請房主買升級
+    const {coins} = host.coop.shared
+    expect(coins).toBeGreaterThan(0)
+    guest.coop.buy('speed')
+    await wait()
+    expect(host.coop.shared.up.speed).toBe(1)
+    expect(guest.coop.shared).toEqual(host.coop.shared)
+    expect(guest.coop.shared.coins).toBeLessThan(coins)
+
     expect(guest.coop.travel('second')).toBe(false)
     expect(host.coop.travel('second')).toBe(true)
     await wait()
