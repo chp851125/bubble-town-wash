@@ -15,7 +15,7 @@ export class SavePanel {
   private hostOnly = h(
     'div',
     {},
-    h('p', {class: 'hint'}, '進度會自動存在這台電腦的瀏覽器。換電腦或清除瀏覽器資料前，請先匯出存檔碼備份。'),
+    h('p', {class: 'hint'}, '進度會自動存在這台電腦的瀏覽器，但建立新房間就會刪掉、從頭開始。想保留請先匯出存檔碼。'),
     this.code,
     h(
       'div',
