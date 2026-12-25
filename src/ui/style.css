@@ -92,6 +92,7 @@ summary { cursor: pointer; }
 @media (max-width: 760px) { #minimap { width: 200px; } #progress { width: 170px; } }
 #actions { position: absolute; left: 14px; bottom: 14px; display: flex; gap: 8px; }
 #actions button { box-shadow: 0 3px 10px rgba(35, 45, 90, 0.25); }
+#actions button[aria-pressed='true'] { background: var(--sky); border-color: var(--sky-dark); color: #fff; }
 dialog { pointer-events: auto; color: inherit; padding: 22px 26px; width: min(460px, calc(100vw - 32px)); }
 dialog::backdrop { background: rgba(30, 40, 70, 0.35); }
 dialog h2 { margin: 0; font-size: 24px; color: var(--sky-dark); }
