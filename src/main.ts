@@ -1,8 +1,12 @@
 import Phaser from 'phaser'
+import {Coop} from './game/coop'
+import type {GameMsg, SnapshotMeta} from './game/messages'
+import {startTicker} from './game/ticker'
 import {CLOSE_TEXT, Session} from './net/session'
 import type {RoomConfig} from './net/transport'
 import {connectTrystero} from './net/trysteroTransport'
 import {WorldScene} from './render/worldScene'
+import {PRACTICE} from './towns/practice'
 import {Hud} from './ui/hud'
 import {Menu} from './ui/menu'
 import './ui/style.css'
@@ -38,26 +42,48 @@ document.body.append(hud.root, menu.root)
 
 function start(isHost: boolean, config: RoomConfig) {
   menu.setBusy(true, isHost ? '正在開房…' : '正在尋找房間，通常需要幾秒鐘…')
-  const s = new Session(isHost, config, clientId(), connectTrystero, {
+  const s: Session = new Session(isHost, config, clientId(), connectTrystero, {
     onState: (state, reason) => {
-      if (state === 'playing') enter()
-      else if (state === 'reconnecting') hud.setBanner('和房主的連線中斷，正在重新連線…')
-      else if (state === 'closed') exit(reason ? CLOSE_TEXT[reason] : '')
+      if (state === 'playing') hud.setBanner(coop.ready ? '' : '正在讀取目前進度…')
+      else if (state === 'reconnecting') {
+        coop.onDisconnected()
+        hud.setBanner('和房主的連線中斷，正在重新連線…')
+      } else if (state === 'closed') exit(reason ? CLOSE_TEXT[reason] : '')
     },
-    onRoster: players => hud.setRoster(players, s.slot)
+    onRoster: players => {
+      hud.setRoster(players, s.slot)
+      coop?.onRoster(players)
+    },
+    onMessage: (msg, peer) => coop.onMessage(msg as unknown as GameMsg, peer),
+    onBinary: (data, meta) =>
+      coop
+        .onSnapshot(data, meta as SnapshotMeta)
+        .then(enter)
+        .catch(e => console.error('無法讀取房主狀態', e)),
+    onSeated: (_, peer) => void coop.sendSnapshot(peer)
   })
   session = s
 
+  const coop: Coop = new Coop(s, PRACTICE, id => (id === PRACTICE.id ? PRACTICE : undefined), {
+    onWorld: world => {
+      if (game.scene.isActive('world')) (game.scene.getScene('world') as WorldScene).loadWorld(world)
+    },
+    onZonesDone: () => {}
+  })
+  const stopTicker = startTicker(50, () => coop.tick(performance.now()))
+
+  /** 加入者要等收到房主目前狀態後才進場。 */
   const enter = () => {
     hud.setBanner('')
-    if (game.scene.isActive('world')) return
+    if (session !== s || game.scene.isActive('world')) return
     menu.hide()
     hud.root.hidden = false
     hud.setRoom(config.roomId)
     hud.setRoster(s.roster, s.slot)
-    game.scene.start('world', {hud, slot: s.slot})
+    game.scene.start('world', {hud, coop})
   }
   const exit = (message: string) => {
+    stopTicker()
     session = null
     game.scene.stop('world')
     hud.root.hidden = true
