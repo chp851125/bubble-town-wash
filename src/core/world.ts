@@ -1,6 +1,6 @@
 import {BALANCE} from '../config/balance'
 import {clamp, distToSegment, type Point, type Rect} from './geometry'
-import {buildZones, townSize, townSolids, ZONE_COLS, ZONE_ROWS, type TownDef, type ZoneGrid} from './town'
+import {buildZones, townScale, townSize, townSolids, ZONE_COLS, ZONE_ROWS, type TownDef, type ZoneGrid} from './town'
 
 /** 一位玩家在一次結算期間的噴水軌跡：[玩家編號, x0, y0, x1, y1]，座標為整數。 */
 export type Stroke = [slot: number, x0: number, y0: number, x1: number, y1: number]
@@ -19,6 +19,7 @@ export class World {
   readonly zones: ZoneGrid[]
   readonly solids: Rect[]
   readonly size: {w: number; h: number}
+  readonly spawn: Point
   /** 髒度有變動的格子範圍，畫面讀取後清空。 */
   readonly changed: Rect[] = []
 
@@ -26,6 +27,8 @@ export class World {
     this.zones = buildZones(town)
     this.solids = townSolids(town)
     this.size = townSize(town)
+    const k = townScale(town)
+    this.spawn = {x: town.spawn.x * k, y: town.spawn.y * k}
   }
 
   zoneIndexAt(x: number, y: number): number {

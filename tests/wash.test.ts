@@ -1,12 +1,12 @@
 import {describe, expect, it} from 'vitest'
 import {BALANCE} from '../src/config/balance'
 import {HostSim} from '../src/core/hostSim'
-import {isFree, movePlayer} from '../src/core/movement'
+import {BODY, isFree, movePlayer} from '../src/core/movement'
 import {aimPoint, World, type WashBatch} from '../src/core/world'
 import {PRACTICE} from '../src/towns/practice'
 
 const levelAt = (w: World, x: number, y: number) => {
-  const at = w.locate(Math.floor(x / 8), Math.floor(y / 8))!
+  const at = w.locate(Math.floor(x / BALANCE.map.cell), Math.floor(y / BALANCE.map.cell))!
   return at.zone.level[at.index]
 }
 const batch = (seq: number, strokes: WashBatch['strokes']): WashBatch => ({seq, power: 60, radius: 26, strokes})
@@ -49,10 +49,10 @@ describe('清洗', () => {
     const w = new World(PRACTICE)
     const zone = w.zones[0]
     zone.level.fill(0)
-    const at = w.locate(25, 71)!
+    const at = w.locate(40, 114)!
     zone.level[at.index] = zone.remaining = 200
-    expect(w.apply(batch(1, [[0, 204, 572, 204, 572]]))).toEqual([0])
-    expect(w.apply(batch(2, [[0, 204, 572, 204, 572]]))).toEqual([])
+    expect(w.apply(batch(1, [[0, 202, 572, 202, 572]]))).toEqual([0])
+    expect(w.apply(batch(2, [[0, 202, 572, 202, 572]]))).toEqual([])
     expect(w.complete).toBe(true)
   })
 
@@ -81,7 +81,7 @@ describe('走路', () => {
     expect(p.y).toBeGreaterThan(370)
     expect(isFree(p.x, p.y, w.solids)).toBe(true)
     for (let i = 0; i < 400; i++) p = movePlayer(p, {x: -1, y: 1}, 210, 0.05, w.solids, w.size)
-    expect(p.x).toBeGreaterThanOrEqual(15)
+    expect(p.x).toBeGreaterThanOrEqual(BODY.w / 2)
     expect(p.y).toBeLessThanOrEqual(w.size.h)
   })
 })

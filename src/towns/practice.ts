@@ -5,6 +5,7 @@ export const PRACTICE: TownDef = {
   id: 'practice',
   name: '練習小院',
   theme: 'flower',
+  scale: 1,
   cols: 1,
   rows: 1,
   zoneNames: ['練習小院'],
