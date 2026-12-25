@@ -1,4 +1,5 @@
 import {sound} from '../audio/sound'
+import {SprayControl} from '../core/spray'
 import type {UpgradeKind} from '../core/progress'
 import type {Point} from '../core/geometry'
 import type {World} from '../core/world'
@@ -12,6 +13,17 @@ import {SavePanel, type SaveActions} from './savePanel'
 import {HelpPanel} from './helpPanel'
 import {ShopPanel} from './shopPanel'
 import {Minimap} from './minimap'
+
+const SPRAY_KEY = 'btw-spray'
+const SPRAY_TEXT = {hold: '噴水：按住', toggle: '噴水：點一下'}
+
+function savedSpray(): SprayControl {
+  try {
+    return new SprayControl(localStorage.getItem(SPRAY_KEY) === 'toggle' ? 'toggle' : 'hold')
+  } catch {
+    return new SprayControl()
+  }
+}
 
 const percent = (v: number) => Math.min(v < 1 ? 99 : 100, Math.floor(v * 100))
 
@@ -51,6 +63,8 @@ export class Hud {
   /** 是否標出剩下的髒污 */
   hint = false
   private hintBtn = h('button', {type: 'button', title: '標出剩下的髒污（F）', 'aria-pressed': 'false', onClick: () => this.toggleHint()}, '找髒污')
+  readonly spray = savedSpray()
+  private sprayBtn = h('button', {type: 'button', title: '切換噴水方式（Q）', onClick: () => this.switchSpray()}, SPRAY_TEXT[this.spray.mode])
   private mute = h('button', {type: 'button', onClick: () => sound.toggle()})
 
   constructor(actions: {onLeave: () => void; onTravel: TravelHandler; onBuy: (k: UpgradeKind) => void; onEmote: (i: number) => void; save: SaveActions}) {
@@ -71,7 +85,7 @@ export class Hud {
       h('div', {id: 'progress', class: 'sticker'}, h('div', {class: 'row', id: 'coins'}, h('span', {}, '金幣'), this.coins), this.town.root, this.zone.root),
       h('div', {id: 'room-info', class: 'sticker'}, h('div', {class: 'row'}, this.roomTag, this.copy, h('button', {type: 'button', class: 'plain small', onClick: actions.onLeave}, '離開')), this.players),
       h('div', {id: 'emotes'}, ...emotes),
-      h('div', {id: 'actions'}, this.shop.button, this.towns.button, this.save.button, this.help.button, this.hintBtn, this.mute),
+      h('div', {id: 'actions'}, this.shop.button, this.towns.button, this.save.button, this.help.button, this.sprayBtn, this.hintBtn, this.mute),
       this.minimap.root,
       this.toasts,
       this.banner,
@@ -98,6 +112,18 @@ export class Hud {
   toggleHint() {
     this.hint = !this.hint
     this.hintBtn.setAttribute('aria-pressed', String(this.hint))
+  }
+
+  switchSpray() {
+    this.spray.switchMode()
+    const {mode} = this.spray
+    this.sprayBtn.textContent = SPRAY_TEXT[mode]
+    this.toast(mode === 'toggle' ? '點一下左鍵開始噴水，再點一下停' : '按住左鍵噴水')
+    try {
+      localStorage.setItem(SPRAY_KEY, mode)
+    } catch {
+      /* 瀏覽器停用儲存時只在這次有效 */
+    }
   }
 
   setRoom(roomId: string) {
