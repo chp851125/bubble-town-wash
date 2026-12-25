@@ -1,48 +1,106 @@
 import Phaser from 'phaser'
 import {BALANCE} from '../config/balance'
 import type {Point} from '../core/geometry'
-import {gunOrigin, HostSim} from '../core/hostSim'
-import {movePlayer} from '../core/movement'
-import {aimPoint, World} from '../core/world'
-import {PRACTICE} from '../towns/practice'
+import {gunOrigin} from '../core/hostSim'
+import {isFree, movePlayer} from '../core/movement'
+import {aimPoint, type World} from '../core/world'
+import type {Coop} from '../game/coop'
 import type {Hud} from '../ui/hud'
 import {ChunkLayer} from './chunkLayer'
 import {PlayerView} from './playerView'
 import {makeTextures} from './sprites'
 import {WaterFx} from './water'
 
+/** 水柱從槍口射出，槍口與身體中心的距離 */
+const MUZZLE = 42
+
 export class WorldScene extends Phaser.Scene {
-  private world!: World
+  private coop!: Coop
   private hud!: Hud
-  private slot = 0
-  private sim!: HostSim
+  private world!: World
   private layer!: ChunkLayer
-  private me!: PlayerView
   private water!: WaterFx
+  private views = new Map<number, PlayerView>()
+  private focus!: Phaser.GameObjects.Zone
   private pos: Point = {x: 0, y: 0}
   private keys!: Record<'W' | 'A' | 'S' | 'D', Phaser.Input.Keyboard.Key>
-  private elapsed = 0
 
   constructor() {
     super('world')
   }
 
-  create({hud, slot}: {hud: Hud; slot: number}) {
+  create({coop, hud}: {coop: Coop; hud: Hud}) {
+    this.coop = coop
     this.hud = hud
-    this.slot = slot
-    this.sim = new HostSim()
-    this.elapsed = 0
     makeTextures(this)
-    this.world = new World(PRACTICE)
-    this.pos = {...PRACTICE.spawn}
-    this.layer = new ChunkLayer(this, this.world)
+    this.views = new Map()
     this.water = new WaterFx(this)
-    this.me = new PlayerView(this, slot)
     this.keys = this.input.keyboard!.addKeys('W,A,S,D', false) as typeof this.keys
-    this.events.once('shutdown', () => this.layer.destroy())
+    this.focus = this.add.zone(0, 0, 1, 1)
+    this.loadWorld(coop.world)
+    this.cameras.main.startFollow(this.focus, false, 0.12, 0.12)
     this.addSunlight()
-    this.cameras.main.setBounds(0, 0, this.world.size.w, this.world.size.h)
-    this.cameras.main.startFollow(this.me.root, false, 0.12, 0.12)
+    this.events.once('shutdown', () => this.layer.destroy())
+  }
+
+  /** 換城鎮時重新建立地圖並回到出生點。 */
+  loadWorld(world: World) {
+    this.layer?.destroy()
+    this.world = world
+    this.layer = new ChunkLayer(this, world)
+    const {spawn} = world.town
+    const x = spawn.x + (this.coop.me ? this.slotOffset() : 0)
+    this.pos = isFree(x, spawn.y, world.solids) ? {x, y: spawn.y} : {...spawn}
+    this.focus.setPosition(this.pos.x, this.pos.y)
+    const cam = this.cameras.main
+    cam.setBounds(0, 0, world.size.w, world.size.h)
+    cam.centerOn(this.pos.x, this.pos.y)
+  }
+
+  update(time: number, delta: number) {
+    const {coop, world} = this
+    const dt = delta / 1000
+    const typing = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement
+    const dir = typing
+      ? {x: 0, y: 0}
+      : {
+          x: Number(this.keys.D.isDown) - Number(this.keys.A.isDown),
+          y: Number(this.keys.S.isDown) - Number(this.keys.W.isDown)
+        }
+    this.pos = movePlayer(this.pos, dir, BALANCE.player.speed, dt, world.solids, world.size)
+    this.focus.setPosition(this.pos.x, this.pos.y)
+
+    const pointer = this.input.activePointer
+    const cam = this.cameras.main
+    const aim = cam.getWorldPoint(pointer.x, pointer.y)
+    coop.setLocal({...this.pos, aimX: aim.x, aimY: aim.y, spray: pointer.isDown && coop.ready}, dir.x !== 0 || dir.y !== 0)
+    coop.smooth(dt)
+
+    this.water.begin()
+    for (const [slot, view] of this.views)
+      if (!coop.players.has(slot)) {
+        view.destroy()
+        this.views.delete(slot)
+      }
+    for (const [slot, p] of coop.players) {
+      let view = this.views.get(slot)
+      if (!view) this.views.set(slot, (view = new PlayerView(this, slot)))
+      view.update(p.view.x, p.view.y, p.aimX, p.aimY, p.moving, dt)
+      if (!p.spray) continue
+      const from = gunOrigin(p.view)
+      const to = aimPoint(from, {x: p.aimX, y: p.aimY})
+      const angle = Math.atan2(to.y - from.y, to.x - from.x)
+      this.water.jet({x: from.x + Math.cos(angle) * MUZZLE, y: from.y + Math.sin(angle) * MUZZLE}, to, time)
+      this.water.splash(to, coop.radius)
+    }
+    this.layer.update({x: cam.scrollX, y: cam.scrollY, w: cam.width, h: cam.height})
+    this.hud.setProgress(`完成度 ${Math.floor(world.townProgress() * 100)}%`)
+  }
+
+  private slotOffset() {
+    let mine = 0
+    for (const [slot, p] of this.coop.players) if (p === this.coop.me) mine = slot
+    return mine * 34
   }
 
   /** 固定在畫面上的光線：左上暖陽、右下冷影。 */
@@ -63,37 +121,5 @@ export class WorldScene extends Phaser.Scene {
     fit()
     this.scale.on('resize', fit)
     this.events.once('shutdown', () => this.scale.off('resize', fit))
-  }
-
-  update(time: number, delta: number) {
-    const dt = delta / 1000
-    const dir = {
-      x: Number(this.keys.D.isDown) - Number(this.keys.A.isDown),
-      y: Number(this.keys.S.isDown) - Number(this.keys.W.isDown)
-    }
-    this.pos = movePlayer(this.pos, dir, BALANCE.player.speed, dt, this.world.solids, this.world.size)
-
-    const pointer = this.input.activePointer
-    const cam = this.cameras.main
-    const aim = cam.getWorldPoint(pointer.x, pointer.y)
-    const spray = pointer.isDown
-    this.sim.setInput(this.slot, {...this.pos, aimX: aim.x, aimY: aim.y, spray})
-    this.elapsed += delta
-    while (this.elapsed >= BALANCE.wash.tickMs) {
-      this.elapsed -= BALANCE.wash.tickMs
-      this.sim.tick(this.world)
-    }
-
-    this.me.update(this.pos.x, this.pos.y, aim.x, aim.y, dir.x !== 0 || dir.y !== 0, dt)
-    this.water.begin()
-    if (spray) {
-      const from = gunOrigin(this.pos)
-      const to = aimPoint(from, aim)
-      const angle = Math.atan2(to.y - from.y, to.x - from.x)
-      this.water.jet({x: from.x + Math.cos(angle) * 42, y: from.y + Math.sin(angle) * 42}, to, time)
-      this.water.splash(to, this.sim.radius)
-    }
-    this.layer.update({x: cam.scrollX, y: cam.scrollY, w: cam.width, h: cam.height})
-    this.hud.setProgress(`完成度 ${Math.floor(this.world.townProgress() * 100)}%`)
   }
 }
