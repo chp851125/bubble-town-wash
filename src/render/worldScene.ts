@@ -2,7 +2,7 @@ import Phaser from 'phaser'
 import {sound} from '../audio/sound'
 import {BALANCE} from '../config/balance'
 import type {Point} from '../core/geometry'
-import {gunOrigin} from '../core/hostSim'
+import {GUN_Y, gunOrigin} from '../core/hostSim'
 import {isFree, movePlayer} from '../core/movement'
 import {walkSpeed} from '../core/progress'
 import {aimPoint, type World} from '../core/world'
@@ -120,6 +120,7 @@ export class WorldScene extends Phaser.Scene {
     const view = {x: cam.scrollX, y: cam.scrollY, w: cam.width, h: cam.height}
     this.layer.update(view)
     this.sparkleCleanZones(view)
+    this.hud.seeThrough({x: this.pos.x - cam.scrollX, y: this.pos.y - cam.scrollY - GUN_Y}, pointer, coop.me.spray)
     this.hud.setProgress(world, world.zoneIndexAt(this.pos.x, this.pos.y))
     this.hud.minimap.draw(time, coop.players, view)
   }

@@ -1,5 +1,6 @@
 import {sound} from '../audio/sound'
 import type {UpgradeKind} from '../core/progress'
+import type {Point} from '../core/geometry'
 import type {World} from '../core/world'
 import type {RosterEntry} from '../net/protocol'
 import {drawEmote, EMOTES, EMOTE_SIZE} from '../render/emotes'
@@ -76,6 +77,19 @@ export class Hud {
       this.save.root,
       this.help.root
     )
+  }
+
+  /**
+   * 角色或瞄準點跑到面板底下時讓面板變淡，才看得到後面的髒污。
+   * 座標為畫面像素；有按鈕的面板只在噴水時理會瞄準點，避免要按時變淡。
+   */
+  seeThrough(player: Point, pointer: Point, spraying: boolean) {
+    for (const el of this.root.querySelectorAll<HTMLElement>('#progress, #room-info, #minimap, #emotes, #actions')) {
+      const r = el.getBoundingClientRect()
+      const under = (p: Point) => p.x > r.left - 40 && p.x < r.right + 40 && p.y > r.top - 40 && p.y < r.bottom + 60
+      const aims = spraying || el.id === 'progress' || el.id === 'minimap'
+      el.classList.toggle('faded', under(player) || (aims && under(pointer)))
+    }
   }
 
   setRoom(roomId: string) {
