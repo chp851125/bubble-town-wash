@@ -97,3 +97,12 @@ dialog h2 { margin: 0; font-size: 24px; color: var(--sky-dark); }
 .pips .on { background: var(--sky); }
 .towns .hint { display: block; }
 textarea { width: 100%; margin-top: 6px; padding: 10px; font: 13px/1.5 Consolas, monospace; color: inherit; border: 1px solid var(--edge); border-radius: 8px; background: #fff; resize: vertical; }
+#menu > canvas { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+#menu .panel { position: relative; }
+#emotes { position: absolute; left: 14px; bottom: 66px; display: flex; gap: 6px; }
+#emotes button { position: relative; padding: 3px 5px 1px; line-height: 0; box-shadow: 0 3px 10px rgba(35, 45, 90, 0.25); }
+#emotes canvas { width: 34px; height: 34px; }
+#emotes small { position: absolute; right: 4px; bottom: 7px; font-size: 11px; line-height: 0; }
+.keys { display: grid; grid-template-columns: auto 1fr; gap: 8px 18px; margin: 16px 0; }
+.keys dt { font-weight: bold; }
+.keys dd { margin: 0; }

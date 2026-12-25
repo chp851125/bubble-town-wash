@@ -30,6 +30,8 @@ export interface CoopEvents {
   onZonesDone(zones: number[]): void
   /** 共用進度有變動 */
   onShared?(shared: Shared): void
+  /** 有人（包含自己）使用表情 */
+  onEmote?(slot: number, emote: number): void
   /** 整座城鎮剛洗完 */
   onTownDone?(town: TownDef): void
 }
@@ -68,6 +70,10 @@ export class Coop {
 
   get radius() {
     return washRadius(this.shared)
+  }
+
+  get mySlot() {
+    return this.link.slot
   }
 
   get me(): PlayerState {
@@ -128,6 +134,11 @@ export class Coop {
     else if (buy(this.shared, kind)) this.publishShared()
   }
 
+  emote(index: number) {
+    this.link.send({t: 'e', i: index} as GameMsg)
+    this.events.onEmote?.(this.link.slot, index)
+  }
+
   toSave(): GameSave {
     return {shared: this.shared, town: this.world.town.id, worlds: this.worlds}
   }
@@ -148,6 +159,8 @@ export class Coop {
     this.world = world
     this.revision++
     this.sim.reset()
+    // 跳一號：新地圖的狀態送達前，加入者會先暫存後續批次，不會套用到舊地圖
+    this.seq = ++this.sim.seq
     for (const p of this.players.values()) p.spray = false
     this.events.onWorld(world)
     void this.sendSnapshot()
@@ -247,6 +260,8 @@ export class Coop {
       if (slot !== 0 || this.link.isHost) return
       this.shared = msg.g
       this.events.onShared?.(this.shared)
+    } else if (msg.t === 'e') {
+      if (Number.isInteger(msg.i)) this.events.onEmote?.(slot, msg.i)
     } else if (msg.t === 'buy') {
       if (this.link.isHost) this.buy(msg.k)
     } else if (msg.t === 'sync' && this.link.isHost) void this.sendSnapshot(peer)

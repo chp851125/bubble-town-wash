@@ -2,7 +2,7 @@ import Phaser from 'phaser'
 import {BALANCE} from '../config/balance'
 import {clamp, hash, overlaps, type Rect} from '../core/geometry'
 import {Surface, type Item} from '../core/items'
-import {sortedItems, townScale} from '../core/town'
+import {sortedItems, townScale, type TownDef} from '../core/town'
 import type {World} from '../core/world'
 import {drawGround} from './groundArt'
 import {ITEM_ART} from './itemArt'
@@ -34,9 +34,44 @@ interface Chunk {
   cy: number
   key: string
   base: Phaser.GameObjects.Image
+  baseTex: Phaser.Textures.CanvasTexture
+  /** 還沒畫完的步驟；畫完為 null */
+  job: Generator<void> | null
   dirt: Phaser.GameObjects.Image
   dirtTex: Phaser.Textures.CanvasTexture
   stale: boolean
+}
+
+/** 地面切成幾條分開畫，單次停頓才不會太久 */
+const STRIPS = 4
+/** 預抓鄰近區塊時，每幀最多花的毫秒數 */
+const PREFETCH_MS = 4
+
+/** 逐步畫出城鎮乾淨時的樣子，每次 yield 都可以暫停；座標為遊戲像素。 */
+export function* paintTown(c: CanvasRenderingContext2D, town: TownDef, items: Item[], area: Rect): Generator<void> {
+  const k = townScale(town)
+  c.save()
+  c.translate(-area.x, -area.y)
+  c.scale(k, k)
+  const p = new Pen(c, town.theme === 'snow')
+  const h = area.h / STRIPS
+  for (let i = 0; i < STRIPS; i++) {
+    const strip = {x: area.x / k, y: (area.y + i * h) / k, w: area.w / k, h: h / k}
+    c.save()
+    c.beginPath()
+    c.rect(strip.x, strip.y, strip.w, strip.h)
+    c.clip()
+    drawGround(p, town.theme, strip)
+    c.restore()
+    yield
+  }
+  const near = {x: area.x / k - BLEED, y: area.y / k - BLEED, w: area.w / k + BLEED * 2, h: area.h / k + BLEED * 2}
+  for (const item of items) {
+    if (!overlaps(item, near)) continue
+    ITEM_ART[item.k](p, item)
+    yield
+  }
+  c.restore()
 }
 
 /** 地圖畫面：只建立鏡頭附近的區塊，離開後釋放貼圖。 */
@@ -76,7 +111,9 @@ export class ChunkLayer {
     for (let cy = y0; cy <= y1; cy++)
       for (let cx = x0; cx <= x1; cx++) {
         const key = `${cx},${cy}`
-        if (!this.chunks.has(key)) this.chunks.set(key, this.create(cx, cy))
+        let k = this.chunks.get(key)
+        if (!k) this.chunks.set(key, (k = this.create(cx, cy)))
+        this.work(k, Infinity)
       }
     this.prefetch(x0, y0, x1, y1)
 
@@ -85,18 +122,31 @@ export class ChunkLayer {
         if (overlaps(r, {x: k.cx * DW - 1, y: k.cy * DH - 1, w: DW + 2, h: DH + 2})) k.stale = true
     this.world.changed.length = 0
 
-    for (const k of this.chunks.values()) if (k.stale) this.paintDirt(k)
+    for (const k of this.chunks.values()) if (k.stale && !k.job) this.paintDirt(k)
   }
 
-  /** 每次最多預先畫一塊畫面外的鄰近區塊，走過去時才不會卡頓。 */
+  /** 利用每幀的零碎時間畫好畫面外的鄰近區塊，走過去時才不會卡頓。 */
   private prefetch(x0: number, y0: number, x1: number, y1: number) {
     const cols = Math.ceil(this.world.size.w / CW)
     const rows = Math.ceil(this.world.size.h / CH)
     for (let cy = Math.max(0, y0 - 1); cy <= Math.min(rows - 1, y1 + 1); cy++)
       for (let cx = Math.max(0, x0 - 1); cx <= Math.min(cols - 1, x1 + 1); cx++) {
         const key = `${cx},${cy}`
-        if (this.chunks.has(key)) continue
-        this.chunks.set(key, this.create(cx, cy))
+        let k = this.chunks.get(key)
+        if (k && !k.job) continue
+        if (!k) this.chunks.set(key, (k = this.create(cx, cy)))
+        this.work(k, PREFETCH_MS)
+        return
+      }
+  }
+
+  private work(k: Chunk, budget: number) {
+    if (!k.job) return
+    const end = performance.now() + budget
+    while (performance.now() < end)
+      if (k.job.next().done) {
+        k.job = null
+        k.baseTex.refresh()
         return
       }
   }
@@ -110,15 +160,14 @@ export class ChunkLayer {
     const id = `${this.world.town.id}-${cx}-${cy}`
     const {textures, add} = this.scene
     const baseTex = textures.createCanvas(`base-${id}`, CW, CH)!
-    this.paintBase(baseTex.getContext(), cx * CW, cy * CH)
-    baseTex.refresh()
+    const job = paintTown(baseTex.getContext(), this.world.town, this.items, {x: cx * CW, y: cy * CH, w: CW, h: CH})
     const dirtTex = textures.createCanvas(`dirt-${id}`, (DW + 2) * SUB, (DH + 2) * SUB)!
     dirtTex.setFilter(Phaser.Textures.FilterMode.LINEAR)
     const base = add.image(cx * CW, cy * CH, baseTex.key).setOrigin(0).setDepth(0)
     // 污垢貼圖多一圈邊界並裁掉，平滑放大時區塊交界才不會有接縫
     const dirt = add.image((cx * DW - 1) * cell, (cy * DH - 1) * cell, dirtTex.key).setOrigin(0).setScale(cell / SUB).setDepth(1)
     dirt.setCrop(SUB, SUB, DW * SUB, DH * SUB)
-    const chunk = {cx, cy, key: id, base, dirt, dirtTex, stale: true}
+    const chunk = {cx, cy, key: id, base, baseTex, job, dirt, dirtTex, stale: true}
     return chunk
   }
 
@@ -127,19 +176,6 @@ export class ChunkLayer {
     k.dirt.destroy()
     this.scene.textures.remove(`base-${k.key}`)
     this.scene.textures.remove(`dirt-${k.key}`)
-  }
-
-  private paintBase(c: CanvasRenderingContext2D, ox: number, oy: number) {
-    const k = townScale(this.world.town)
-    c.save()
-    c.translate(-ox, -oy)
-    c.scale(k, k)
-    const p = new Pen(c, this.world.town.theme === 'snow')
-    const view = {x: ox / k, y: oy / k, w: CW / k, h: CH / k}
-    drawGround(p, this.world.town.theme, view)
-    const area = {x: view.x - BLEED, y: view.y - BLEED, w: view.w + BLEED * 2, h: view.h + BLEED * 2}
-    for (const item of this.items) if (overlaps(item, area)) ITEM_ART[item.k](p, item)
-    c.restore()
   }
 
   private paintDirt(k: Chunk) {

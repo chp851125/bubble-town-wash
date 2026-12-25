@@ -1,4 +1,5 @@
 import Phaser from 'phaser'
+import {sound} from '../audio/sound'
 import {BALANCE} from '../config/balance'
 import type {Point} from '../core/geometry'
 import {gunOrigin} from '../core/hostSim'
@@ -8,12 +9,15 @@ import {aimPoint, type World} from '../core/world'
 import type {Coop} from '../game/coop'
 import type {Hud} from '../ui/hud'
 import {ChunkLayer} from './chunkLayer'
+import {EMOTES} from './emotes'
 import {PlayerView} from './playerView'
 import {makeTextures} from './sprites'
 import {WaterFx} from './water'
 
 /** 水柱從槍口射出，槍口與身體中心的距離 */
 const MUZZLE = 27
+
+const isTyping = () => document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement
 
 export class WorldScene extends Phaser.Scene {
   private coop!: Coop
@@ -44,7 +48,16 @@ export class WorldScene extends Phaser.Scene {
     this.loadWorld(coop.world)
     this.cameras.main.startFollow(this.focus, false, 0.12, 0.12)
     this.addSunlight()
-    this.events.once('shutdown', () => this.layer.destroy())
+    this.input.keyboard!.on('keydown', (e: KeyboardEvent) => {
+      if (isTyping() || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
+      if (e.code === 'KeyM') sound.toggle()
+      const n = Number(/^(?:Digit|Numpad)([1-6])$/.exec(e.code)?.[1])
+      if (n) this.coop.emote(n - 1)
+    })
+    this.events.once('shutdown', () => {
+      this.layer.destroy()
+      sound.setSpray(false, 0)
+    })
   }
 
   /** 換城鎮時重新建立地圖並回到出生點。 */
@@ -54,7 +67,7 @@ export class WorldScene extends Phaser.Scene {
     this.layer = new ChunkLayer(this, world)
     this.hud.minimap.setWorld(world)
     const {spawn} = world
-    const x = spawn.x + this.slotOffset()
+    const x = spawn.x + this.coop.mySlot * 24
     this.pos = isFree(x, spawn.y, world.solids) ? {x, y: spawn.y} : {...spawn}
     this.focus.setPosition(this.pos.x, this.pos.y)
     const cam = this.cameras.main
@@ -65,8 +78,7 @@ export class WorldScene extends Phaser.Scene {
   update(time: number, delta: number) {
     const {coop, world} = this
     const dt = delta / 1000
-    const typing = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement
-    const dir = typing
+    const dir = isTyping()
       ? {x: 0, y: 0}
       : {
           x: Number(this.keys.D.isDown) - Number(this.keys.A.isDown),
@@ -81,6 +93,7 @@ export class WorldScene extends Phaser.Scene {
     coop.setLocal({...this.pos, aimX: aim.x, aimY: aim.y, spray: pointer.isDown && coop.ready}, dir.x !== 0 || dir.y !== 0)
     coop.smooth(dt)
 
+    let others = 0
     this.water.begin()
     for (const [slot, view] of this.views)
       if (!coop.players.has(slot)) {
@@ -92,6 +105,7 @@ export class WorldScene extends Phaser.Scene {
       if (!view) this.views.set(slot, (view = new PlayerView(this, slot)))
       view.update(p.view.x, p.view.y, p.aimX, p.aimY, p.moving, dt)
       if (!p.spray) continue
+      if (p !== coop.me) others++
       const from = gunOrigin(p.view)
       const to = aimPoint(from, {x: p.aimX, y: p.aimY})
       const angle = Math.atan2(to.y - from.y, to.x - from.x)
@@ -102,11 +116,16 @@ export class WorldScene extends Phaser.Scene {
         this.hud.toast(coop.players.size > 1 ? '頑固污垢！兩個人一起沖同一處會快很多' : '頑固污垢！一個人要沖久一點，有隊友一起沖會快很多')
       }
     }
+    sound.setSpray(coop.me.spray, others)
     const view = {x: cam.scrollX, y: cam.scrollY, w: cam.width, h: cam.height}
     this.layer.update(view)
     this.sparkleCleanZones(view)
     this.hud.setProgress(world, world.zoneIndexAt(this.pos.x, this.pos.y))
     this.hud.minimap.draw(time, coop.players, view)
+  }
+
+  showEmote(slot: number, index: number) {
+    if (EMOTES[index]) this.views.get(slot)?.emote(index)
   }
 
   /** 分區洗完：整區閃一下亮光並撒出星星。 */
@@ -125,12 +144,6 @@ export class WorldScene extends Phaser.Scene {
     const x = view.x + Math.random() * view.w
     const y = view.y + Math.random() * view.h
     if (this.world.zones[this.world.zoneIndexAt(x, y)].done) this.water.sparkle(x, y)
-  }
-
-  private slotOffset() {
-    let mine = 0
-    for (const [slot, p] of this.coop.players) if (p === this.coop.me) mine = slot
-    return mine * 24
   }
 
   /** 固定在畫面上的光線：左上暖陽、右下冷影。 */

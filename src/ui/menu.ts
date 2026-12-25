@@ -1,4 +1,8 @@
 import {APP_TITLE} from '../config/app'
+import {sortedItems} from '../core/town'
+import {paintTown} from '../render/chunkLayer'
+import {drawHero, HEROES} from '../render/sprites'
+import {TOWNS} from '../towns'
 import type {RoomConfig} from '../net/transport'
 import {loadTurn, saveTurn} from '../net/turn'
 import {h} from './dom'
@@ -20,6 +24,7 @@ export class Menu {
   private joinBtn = h('button', {type: 'submit'}, '加入')
   private cancelBtn = h('button', {type: 'button', class: 'plain', hidden: true, onClick: () => this.actions.onCancel()}, '取消')
   private form: HTMLFormElement
+  private scene = h('canvas', {width: 1600, height: 900, 'aria-hidden': 'true'})
 
   constructor(private actions: MenuActions) {
     this.form = h(
@@ -39,6 +44,7 @@ export class Menu {
     this.root = h(
       'div',
       {id: 'menu'},
+      this.scene,
       h(
         'main',
         {class: 'panel'},
@@ -50,11 +56,27 @@ export class Menu {
         this.turnSettings()
       )
     )
+    requestAnimationFrame(() => this.paintScene())
     try {
       this.room.value = sessionStorage.getItem(REMEMBER) ?? ''
     } catch {
       /* 瀏覽器停用儲存時略過 */
     }
+  }
+
+  /** 首頁背景直接畫出洗乾淨的花花住宅區與四位玩家。 */
+  private paintScene() {
+    const c = this.scene.getContext('2d')!
+    const town = TOWNS[0]
+    const area = {x: 0, y: 0, w: 1600, h: 900}
+    for (const _ of paintTown(c, town, sortedItems(town), area));
+    HEROES.forEach((_, i) => {
+      c.save()
+      c.translate([285, 60, 1190, 1290][i], [405, 440, 400, 440][i])
+      c.scale(0.8, 0.8)
+      drawHero(c, i, i % 3)
+      c.restore()
+    })
   }
 
   show(message = '', isError = true) {

@@ -1,11 +1,14 @@
+import {sound} from '../audio/sound'
 import type {UpgradeKind} from '../core/progress'
 import type {World} from '../core/world'
 import type {RosterEntry} from '../net/protocol'
+import {drawEmote, EMOTES, EMOTE_SIZE} from '../render/emotes'
 import {HEROES} from '../render/sprites'
 import {h} from './dom'
 import {TownPanel, type TravelHandler} from './townPanel'
 import type {Coop} from '../game/coop'
 import {SavePanel, type SaveActions} from './savePanel'
+import {HelpPanel} from './helpPanel'
 import {ShopPanel} from './shopPanel'
 import {Minimap} from './minimap'
 
@@ -40,24 +43,36 @@ export class Hud {
   readonly towns: TownPanel
   readonly shop: ShopPanel
   readonly save: SavePanel
+  readonly help = new HelpPanel()
   private coins = h('b')
+  private mute = h('button', {type: 'button', onClick: () => sound.toggle()})
 
-  constructor(actions: {onLeave: () => void; onTravel: TravelHandler; onBuy: (k: UpgradeKind) => void; save: SaveActions}) {
+  constructor(actions: {onLeave: () => void; onTravel: TravelHandler; onBuy: (k: UpgradeKind) => void; onEmote: (i: number) => void; save: SaveActions}) {
     this.towns = new TownPanel(actions.onTravel)
     this.shop = new ShopPanel(actions.onBuy)
     this.save = new SavePanel(actions.save)
+    const showMute = (muted: boolean) => (this.mute.textContent = muted ? '開啟聲音' : '靜音')
+    showMute(sound.muted)
+    sound.onChange = showMute
+    const emotes = EMOTES.map((name, i) => {
+      const art = h('canvas', {width: EMOTE_SIZE, height: EMOTE_SIZE})
+      drawEmote(art.getContext('2d')!, i)
+      return h('button', {type: 'button', title: `${name}（${i + 1}）`, 'aria-label': name, onClick: () => actions.onEmote(i)}, art, h('small', {}, String(i + 1)))
+    })
     this.root = h(
       'div',
       {id: 'hud', hidden: true},
       h('div', {id: 'progress', class: 'sticker'}, h('div', {class: 'row', id: 'coins'}, h('span', {}, '金幣'), this.coins), this.town.root, this.zone.root),
       h('div', {id: 'room-info', class: 'sticker'}, h('div', {class: 'row'}, this.roomTag, h('button', {type: 'button', class: 'plain small', onClick: actions.onLeave}, '離開')), this.players),
-      h('div', {id: 'actions'}, this.shop.button, this.towns.button, this.save.button),
+      h('div', {id: 'emotes'}, ...emotes),
+      h('div', {id: 'actions'}, this.shop.button, this.towns.button, this.save.button, this.help.button, this.mute),
       this.minimap.root,
       this.toasts,
       this.banner,
       this.towns.root,
       this.shop.root,
-      this.save.root
+      this.save.root,
+      this.help.root
     )
   }
 

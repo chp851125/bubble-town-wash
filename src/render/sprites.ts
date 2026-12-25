@@ -1,4 +1,5 @@
 import type Phaser from 'phaser'
+import {drawEmote, EMOTES, EMOTE_SIZE} from './emotes'
 import {Pen, type Ctx} from './pen'
 
 /** 四位玩家外型完全相同，只用顏色區分。 */
@@ -75,6 +76,7 @@ export function makeTextures(scene: Phaser.Scene) {
   HEROES.forEach((_, i) => {
     for (let step = 0; step < 3; step++) make(`hero-${i}-${step}`, HERO_SIZE.w, HERO_SIZE.h, c => drawHero(c, i, step))
   })
+  EMOTES.forEach((_, i) => make(`emote-${i}`, EMOTE_SIZE, EMOTE_SIZE, c => drawEmote(c, i)))
   make('gun', 52, 20, c => {
     const p = new Pen(c)
     p.rr(2, 6, 14, 9, 4, '#ff8f6b', 2.5)
