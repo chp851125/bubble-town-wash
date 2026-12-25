@@ -53,7 +53,7 @@ export function* paintTown(c: CanvasRenderingContext2D, town: TownDef, items: It
   c.save()
   c.translate(-area.x, -area.y)
   c.scale(k, k)
-  const p = new Pen(c, town.theme === 'snow')
+  const p = new Pen(c, town.theme === 'snow', town.theme)
   const h = area.h / STRIPS
   for (let i = 0; i < STRIPS; i++) {
     const strip = {x: area.x / k, y: (area.y + i * h) / k, w: area.w / k, h: h / k}

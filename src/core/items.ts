@@ -1,4 +1,4 @@
-import type {Rect} from './geometry'
+import {hash, type Rect} from './geometry'
 
 /** 表面種類，0 代表不會髒。 */
 export const Surface = {None: 0, Road: 1, Wall: 2, Roof: 3, Vehicle: 4, Fountain: 5, Sign: 6} as const
@@ -41,14 +41,46 @@ export const ROOF_TAPER = 26
 const inset = (i: Rect, l: number, t = l, r = l, b = t): Rect => ({x: i.x + l, y: i.y + t, w: i.w - l - r, h: i.h - t - b})
 const full = (s: SurfaceId, ellipse = false) => (i: Item): DirtShape[] => [{...inset(i, 0), s, ellipse}]
 
-/** 房屋類共用：下方牆面加上方梯形屋頂。 */
+export type RoofShape = 'slope' | 'gable' | 'flat' | 'barn'
+const SHAPES: RoofShape[] = ['slope', 'slope', 'gable', 'flat', 'barn']
+
+/** 房屋與店面的外形由位置決定；drop 是屋頂比一般房子矮多少。 */
+export function houseShape(i: Item): {shape: RoofShape; drop: number} {
+  if (i.k === 'hall') return {shape: 'slope', drop: 0}
+  const x = Math.round(i.x)
+  const y = Math.round(i.y)
+  return {shape: SHAPES[Math.floor(hash(x, y, 601) * SHAPES.length)], drop: Math.floor(hash(x, y, 602) * 3) * 12}
+}
+
+/** 屋頂由一到兩個梯形組成（由上到下），畫面與污垢共用。 */
+export function roofParts(i: Item): (Rect & {taper: number})[] {
+  const {shape, drop} = houseShape(i)
+  const top = i.y + 14 + drop
+  const bottom = i.y + i.h * ROOF_RATIO
+  const x = i.x + 4
+  const w = i.w - 8
+  const H = bottom - top
+  if (shape === 'gable') return [{x, y: top, w, h: H, taper: w / 2 - 12}]
+  if (shape === 'flat') return [{x: x + 6, y: bottom - H * 0.55, w: w - 12, h: H * 0.55, taper: 0}]
+  if (shape === 'barn') {
+    const side = w * 0.13
+    const upper = H * 0.46
+    return [
+      {x: x + side, y: top, w: w - side * 2, h: upper, taper: w * 0.2},
+      {x, y: top + upper, w, h: H - upper, taper: side}
+    ]
+  }
+  return [{x, y: top, w, h: H, taper: ROOF_TAPER}]
+}
+
+/** 房屋類共用：下方牆面加上方屋頂。 */
 const building: ItemRule = {
   solid: i => inset(i, 10, 30, 10, 6),
   dirt: i => {
     const roof = i.h * ROOF_RATIO
     return [
       {x: i.x + 16, y: i.y + roof, w: i.w - 32, h: i.h - roof - 8, s: Surface.Wall},
-      {x: i.x + 4, y: i.y + 14, w: i.w - 8, h: roof - 14, s: Surface.Roof, taper: ROOF_TAPER}
+      ...roofParts(i).map(r => ({...r, s: Surface.Roof}))
     ]
   }
 }

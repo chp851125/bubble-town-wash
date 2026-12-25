@@ -26,7 +26,9 @@ export class Pen {
   constructor(
     readonly c: Ctx,
     /** 雪山村的物件會多畫一層積雪 */
-    readonly snowy = false
+    readonly snowy = false,
+    /** 城鎮主題決定房屋與植栽的配色 */
+    readonly theme: 'flower' | 'harbor' | 'snow' = snowy ? 'snow' : 'flower'
   ) {
     c.lineJoin = c.lineCap = 'round'
   }
