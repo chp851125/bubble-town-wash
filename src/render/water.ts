@@ -2,9 +2,9 @@ import Phaser from 'phaser'
 import type {Point} from '../core/geometry'
 
 const LAYERS: [width: number, color: number, alpha: number][] = [
-  [18, 0x78cdf5, 0.45],
-  [11, 0xaae4fc, 0.85],
-  [4, 0xffffff, 1]
+  [11, 0x78cdf5, 0.45],
+  [7, 0xaae4fc, 0.85],
+  [2.5, 0xffffff, 1]
 ]
 
 /** 水柱、水花與泡泡。 */
@@ -20,9 +20,9 @@ export class WaterFx {
       .particles(0, 0, 'drop', {
         emitting: false,
         lifespan: {min: 220, max: 480},
-        speed: {min: 60, max: 210},
+        speed: {min: 40, max: 140},
         gravityY: 260,
-        scale: {start: 0.9, end: 0.2},
+        scale: {start: 0.6, end: 0.15},
         alpha: {start: 1, end: 0.2},
         maxAliveParticles: 240
       })
@@ -33,7 +33,7 @@ export class WaterFx {
         lifespan: {min: 700, max: 1500},
         speed: {min: 10, max: 50},
         gravityY: -46,
-        scale: {start: 0.3, end: 1, random: true},
+        scale: {start: 0.2, end: 0.62, random: true},
         alpha: {start: 1, end: 0},
         maxAliveParticles: 140
       })
@@ -57,7 +57,7 @@ export class WaterFx {
 
   jet(from: Point, to: Point, time: number) {
     const mx = (from.x + to.x) / 2
-    const my = (from.y + to.y) / 2 - 18
+    const my = (from.y + to.y) / 2 - 12
     const wobble = Math.sin(time / 45) * 1.5
     for (const [width, color, alpha] of LAYERS) {
       this.jets.lineStyle(width + wobble, color, alpha).beginPath()

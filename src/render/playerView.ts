@@ -2,6 +2,9 @@ import type Phaser from 'phaser'
 import {GUN_Y} from '../core/hostSim'
 import {HERO_SIZE} from './sprites'
 
+/** 角色貼圖較大，縮小後線條更細緻。 */
+const SCALE = 0.64
+
 export class PlayerView {
   readonly root: Phaser.GameObjects.Container
   private body: Phaser.GameObjects.Image
@@ -14,8 +17,8 @@ export class PlayerView {
   ) {
     const shadow = scene.add.image(0, 2, 'shadow')
     this.body = scene.add.image(0, 0, `hero-${slot}-0`).setOrigin(0.5, (HERO_SIZE.h - 8) / HERO_SIZE.h)
-    this.gun = scene.add.image(0, -GUN_Y, 'gun').setOrigin(0.1, 0.5)
-    this.root = scene.add.container(0, 0, [shadow, this.body, this.gun])
+    this.gun = scene.add.image(0, -GUN_Y / SCALE, 'gun').setOrigin(0.1, 0.5)
+    this.root = scene.add.container(0, 0, [shadow, this.body, this.gun]).setScale(SCALE)
   }
 
   update(x: number, y: number, aimX: number, aimY: number, moving: boolean, dt: number) {
