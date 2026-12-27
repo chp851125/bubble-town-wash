@@ -13,6 +13,8 @@ export class FakeNet {
   sent = 0
   /** 模擬訊息遺失 */
   lose: (msg: {t: string}) => boolean = () => false
+  /** 密碼不符時誰會知道；真實套件只通知其中一端 */
+  tells: 'both' | 'older' = 'both'
 
   connect: Connect = ({roomId, password}, handlers) => {
     const me: Peer = {id: `p${++this.n}`, password, handlers}
@@ -48,7 +50,7 @@ export class FakeNet {
   private error(a: Peer, b: Peer) {
     const e: TransportError = 'wrong-password'
     a.handlers.onError(e)
-    b.handlers.onError(e)
+    if (this.tells === 'both') b.handlers.onError(e)
   }
 
   /** 模擬斷線 */

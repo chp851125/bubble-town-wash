@@ -169,9 +169,9 @@ export class Hud {
     this.banner.hidden = text === ''
   }
 
-  toast(text: string) {
+  toast(text: string, ms = 4000) {
     const el = h('div', {class: 'toast sticker'}, text)
     this.toasts.append(el)
-    setTimeout(() => el.remove(), 4000)
+    setTimeout(() => el.remove(), ms)
   }
 }
