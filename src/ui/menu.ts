@@ -1,4 +1,4 @@
-import {APP_TITLE} from '../config/app'
+import {APP_TITLE, MAX_PLAYERS} from '../config/app'
 import {sortedItems} from '../core/town'
 import {paintTown} from '../render/chunkLayer'
 import {drawHero, HEROES} from '../render/sprites'
@@ -29,7 +29,7 @@ export class Menu {
   private tip = h('p', {class: 'hint'})
   private createBtn = h('button', {type: 'button', class: 'primary big', onClick: () => this.choose('create')}, '建立房間')
   private enterBtn = h('button', {type: 'button', class: 'big', onClick: () => this.choose('join')}, '加入房間')
-  private choice = h('div', {class: 'buttons stack'}, this.createBtn, this.enterBtn, h('p', {class: 'hint'}, '最多 4 人。自己玩也請建立房間。'))
+  private choice = h('div', {class: 'buttons stack'}, this.createBtn, this.enterBtn, h('p', {class: 'hint'}, `最多 ${MAX_PLAYERS} 人。自己玩也請建立房間。`))
   private okBtn = h('button', {type: 'submit', class: 'primary'})
   private backBtn = h('button', {type: 'button', class: 'plain', onClick: () => this.choose(null)}, '返回')
   private cancelBtn = h('button', {type: 'button', class: 'plain', hidden: true, onClick: () => this.actions.onCancel()}, '取消')

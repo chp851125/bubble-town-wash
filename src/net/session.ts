@@ -272,7 +272,7 @@ export class Session {
     if (before) this.send({t: 'reject', why: 'moved'} satisfies RoomMsg, before.peer)
     this.roster = this.roster.filter(r => r.peer !== peer && r !== before)
     const taken = new Set(this.roster.map(r => r.slot))
-    const free = [1, 2, 3].filter(s => s < MAX_PLAYERS && !taken.has(s))
+    const free = Array.from({length: MAX_PLAYERS - 1}, (_, i) => i + 1).filter(s => !taken.has(s))
     const slot = [old, want].find(s => s !== undefined && free.includes(s)) ?? free[0]
     if (slot === undefined) return this.send({t: 'reject', why: 'full'} satisfies RoomMsg, peer)
     for (const [id, s] of this.seats) if (s === slot) this.seats.delete(id)
