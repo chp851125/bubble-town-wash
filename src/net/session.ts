@@ -12,6 +12,7 @@ export type CloseReason =
   | 'connect-failed'
   | 'relay-failed'
   | 'version'
+  | 'moved'
   | 'left'
 
 export const CLOSE_TEXT: Record<CloseReason, string> = {
@@ -23,6 +24,7 @@ export const CLOSE_TEXT: Record<CloseReason, string> = {
   'connect-failed': '找到房間，但網路環境擋住了直接連線。請換個網路，或在進階設定填寫 TURN',
   'relay-failed': '連不上配對伺服器，請檢查網路後再試一次',
   version: '你和房主的遊戲版本不同，請雙方都重新整理網頁',
+  moved: '這個房間已經在另一個分頁開啟',
   left: ''
 }
 
@@ -192,7 +194,7 @@ export class Session {
         this.setState('playing')
         return
       case 'reject':
-        if (peer === this.hostPeer) this.close(msg.why === 'full' ? 'room-full' : 'version')
+        if (peer === this.hostPeer) this.close(msg.why === 'full' ? 'room-full' : msg.why)
         return
       case 'roster':
         if (peer !== this.hostPeer) return
@@ -210,10 +212,12 @@ export class Session {
   private seat(cid: string, version: number, name: string, peer: string) {
     if (version !== PROTOCOL) return this.send({t: 'reject', why: 'version'} satisfies RoomMsg, peer)
     const old = this.seats.get(cid)
+    const before = this.roster.find(r => r.slot === old)
     // 報到訊息可能重複送達，已入座就只回覆座位
-    if (old !== undefined && this.roster.some(r => r.peer === peer && r.slot === old)) return this.send({t: 'welcome', slot: old}, peer)
-    // 同一人重連時舊連線可能還沒斷，直接讓新連線接手原座位
-    this.roster = this.roster.filter(r => r.peer !== peer && !(old !== undefined && r.slot === old && this.ownerOf(r.slot) === cid))
+    if (before?.peer === peer) return this.send({t: 'welcome', slot: before.slot} satisfies RoomMsg, peer)
+    // 同一人從新分頁或新連線回來：由新連線接手原座位，並讓舊分頁知道
+    if (before) this.send({t: 'reject', why: 'moved'} satisfies RoomMsg, before.peer)
+    this.roster = this.roster.filter(r => r.peer !== peer && r !== before)
     const taken = new Set(this.roster.map(r => r.slot))
     const slot = old !== undefined && !taken.has(old) ? old : [1, 2, 3].find(s => s < MAX_PLAYERS && !taken.has(s))
     if (slot === undefined) return this.send({t: 'reject', why: 'full'} satisfies RoomMsg, peer)
@@ -223,11 +227,6 @@ export class Session {
     this.send({t: 'welcome', slot} satisfies RoomMsg, peer)
     this.publishRoster()
     this.events.onSeated?.(slot, peer)
-  }
-
-  private ownerOf(slot: number) {
-    for (const [id, s] of this.seats) if (s === slot) return id
-    return undefined
   }
 
   private publishRoster() {

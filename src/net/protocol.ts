@@ -1,5 +1,5 @@
 /** 訊息格式有不相容的改動時加一，避免新舊版本混在同一房。 */
-export const PROTOCOL = 4
+export const PROTOCOL = 5
 
 export interface RosterEntry {
   slot: number
@@ -14,6 +14,6 @@ export type RoomMsg =
   | {t: 'host'; since: number; nonce: number}
   | {t: 'join'; cid: string; v: number; name: string}
   | {t: 'welcome'; slot: number}
-  | {t: 'reject'; why: 'full' | 'version'}
+  | {t: 'reject'; why: 'full' | 'version' | 'moved'}
   | {t: 'roster'; players: RosterEntry[]}
   | {t: 'bye'}
