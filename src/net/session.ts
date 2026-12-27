@@ -35,8 +35,10 @@ export const TIMING = {
   findHostMs: 30_000,
   /** 出現密碼解不開後，再等多久確認不是別人輸錯 */
   passwordGraceMs: 5_000,
-  /** 與房主斷線後，等待重新連上的時間 */
-  reconnectMs: 25_000
+  /** 與房主斷線後，等待重新連上的時間；房主重新整理網頁也要趕得上 */
+  reconnectMs: 60_000,
+  /** 還沒入座時，每隔多久再問一次 */
+  retryMs: 2_000
 }
 
 /** 房間管理訊息或遊戲訊息 */
@@ -66,8 +68,11 @@ export class Session {
   private transport: Transport
   private timer: ReturnType<typeof setTimeout> | undefined
   private lastError: TransportError | null = null
-  private since = Date.now()
-  private nonce = Math.floor(Math.random() * 2 ** 31)
+  private retry: ReturnType<typeof setInterval> | undefined
+  /** 這次開啟的時間 */
+  private epoch = Date.now()
+  /** 加入者：目前房主的識別碼與開啟時間，用來認出重新整理後的同一位房主 */
+  private host = {hid: '', epoch: 0}
   private seats = new Map<string, number>()
 
   constructor(
@@ -76,7 +81,9 @@ export class Session {
     private cid: string,
     connect: Connect,
     private events: SessionEvents,
-    private name = ''
+    private name = '',
+    /** 房間最初建立的時間，房主回到原房間時沿用 */
+    private since = Date.now()
   ) {
     this.transport = connect(config, {
       onJoin: p => this.peerJoined(p),
@@ -88,7 +95,15 @@ export class Session {
     if (isHost) {
       this.state = 'playing'
       this.roster = [{slot: 0, peer: HOST_ID, name: cleanName(name)}]
-    } else this.wait(TIMING.findHostMs, () => this.giveUp())
+      return
+    }
+    this.wait(TIMING.findHostMs, () => this.giveUp())
+    // 訊息可能在對方準備好之前就送出，因此入座前持續重問
+    this.retry = setInterval(() => {
+      if (this.state === 'playing') return
+      if (this.hostPeer) this.report(this.hostPeer)
+      else this.send({t: 'who'})
+    }, TIMING.retryMs)
   }
 
   send(msg: AnyMsg, to?: string) {
@@ -108,9 +123,15 @@ export class Session {
     return this.roster.find(r => r.peer === peer)?.slot
   }
 
+  /** 主動離開；房主離開會關閉整個房間。 */
   leave() {
     if (this.isHost) this.send({t: 'bye'})
     this.close('left')
+  }
+
+  /** 網頁要關閉或重新整理：只斷線不關房，讓房主有機會回來。 */
+  suspend() {
+    void this.transport.leave()
   }
 
   private setState(state: SessionState, reason?: CloseReason) {
@@ -126,6 +147,7 @@ export class Session {
   private close(reason: CloseReason) {
     if (this.state === 'closed') return
     clearTimeout(this.timer)
+    clearInterval(this.retry)
     this.setState('closed', reason)
     // 留一點時間讓「房主離開」送達其他人
     if (this.isHost) setTimeout(() => void this.transport.leave(), 250)
@@ -154,7 +176,11 @@ export class Session {
   }
 
   private announce(peer: string) {
-    this.send({t: 'host', since: this.since, nonce: this.nonce} satisfies RoomMsg, peer)
+    this.send({t: 'host', hid: this.cid, since: this.since, epoch: this.epoch} satisfies RoomMsg, peer)
+  }
+
+  private report(peer: string) {
+    this.send({t: 'join', cid: this.cid, v: PROTOCOL, name: this.name, want: this.slot} satisfies RoomMsg, peer)
   }
 
   private peerLeft(peer: string) {
@@ -163,11 +189,33 @@ export class Session {
       const before = this.roster.length
       this.roster = this.roster.filter(r => r.peer !== peer)
       if (this.roster.length !== before) this.publishRoster()
-    } else if (peer === this.hostPeer) {
-      this.hostPeer = null
-      if (this.state === 'playing') this.setState('reconnecting')
-      this.wait(TIMING.reconnectMs, () => this.giveUp())
+    } else if (peer === this.hostPeer) this.lostHost()
+  }
+
+  private lostHost() {
+    this.hostPeer = null
+    // 還在找房間或已經在重連時，沿用原本的期限
+    if (this.state !== 'playing') return
+    this.setState('reconnecting')
+    this.wait(TIMING.reconnectMs, () => this.giveUp())
+  }
+
+  private meetHost(msg: RoomMsg & {t: 'host'}, peer: string) {
+    if (this.isHost) {
+      // 同一位房主在別的分頁開啟：新的接手；不同人撞房號：先開的留下
+      if (msg.hid === this.cid) {
+        if (msg.epoch > this.epoch) this.close('moved')
+      } else if (msg.since < this.since || (msg.since === this.since && msg.hid < this.cid)) this.close('room-taken')
+      return
     }
+    if (this.hostPeer !== null && this.hostPeer !== peer) {
+      // 房主重新整理後，新連線可能比舊連線的離線通知更早到
+      if (msg.hid !== this.host.hid || msg.epoch <= this.host.epoch) return
+      this.lostHost()
+    }
+    this.hostPeer = peer
+    this.host = {hid: msg.hid, epoch: msg.epoch}
+    this.report(peer)
   }
 
   private message(msg: RoomMsg, peer: string) {
@@ -177,15 +225,10 @@ export class Session {
         if (this.isHost) this.announce(peer)
         return
       case 'host':
-        if (!this.isHost) {
-          if (this.hostPeer === null || this.hostPeer === peer) {
-            this.hostPeer = peer
-            this.send({t: 'join', cid: this.cid, v: PROTOCOL, name: this.name} satisfies RoomMsg, peer)
-          }
-        } else if (msg.since < this.since || (msg.since === this.since && msg.nonce < this.nonce)) this.close('room-taken')
+        this.meetHost(msg, peer)
         return
       case 'join':
-        if (this.isHost) this.seat(msg.cid, msg.v, msg.name, peer)
+        if (this.isHost) this.seat(msg, peer)
         return
       case 'welcome':
         if (peer !== this.hostPeer) return
@@ -209,8 +252,8 @@ export class Session {
     }
   }
 
-  private seat(cid: string, version: number, name: string, peer: string) {
-    if (version !== PROTOCOL) return this.send({t: 'reject', why: 'version'} satisfies RoomMsg, peer)
+  private seat({cid, v, name, want}: RoomMsg & {t: 'join'}, peer: string) {
+    if (v !== PROTOCOL) return this.send({t: 'reject', why: 'version'} satisfies RoomMsg, peer)
     const old = this.seats.get(cid)
     const before = this.roster.find(r => r.slot === old)
     // 報到訊息可能重複送達，已入座就只回覆座位
@@ -219,7 +262,8 @@ export class Session {
     if (before) this.send({t: 'reject', why: 'moved'} satisfies RoomMsg, before.peer)
     this.roster = this.roster.filter(r => r.peer !== peer && r !== before)
     const taken = new Set(this.roster.map(r => r.slot))
-    const slot = old !== undefined && !taken.has(old) ? old : [1, 2, 3].find(s => s < MAX_PLAYERS && !taken.has(s))
+    const free = [1, 2, 3].filter(s => s < MAX_PLAYERS && !taken.has(s))
+    const slot = [old, want].find(s => s !== undefined && free.includes(s)) ?? free[0]
     if (slot === undefined) return this.send({t: 'reject', why: 'full'} satisfies RoomMsg, peer)
     for (const [id, s] of this.seats) if (s === slot) this.seats.delete(id)
     this.seats.set(cid, slot)

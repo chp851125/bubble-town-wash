@@ -11,14 +11,14 @@ afterEach(() => vi.useRealTimers())
 
 const settle = () => vi.advanceTimersByTimeAsync(1)
 
-function open(isHost: boolean, cid: string, password = 'pw', roomId = '1234', name = '') {
+function open(isHost: boolean, cid: string, password = 'pw', roomId = '1234', name = '', since?: number) {
   const log: [SessionState, CloseReason | undefined][] = []
   const seated: number[] = []
   const session = new Session(isHost, {roomId, password}, cid, net.connect, {
     onState: (s, r) => log.push([s, r]),
     onRoster: () => {},
     onSeated: s => seated.push(s)
-  }, name)
+  }, name, since)
   return {session, seated, reason: () => log.at(-1)?.[1]}
 }
 
@@ -113,6 +113,7 @@ describe('房間流程', () => {
     await settle()
     net.drop('1234', 'p1')
     expect(a.session.state).toBe('reconnecting')
+    await vi.advanceTimersByTimeAsync(50_000)
     open(true, 'h')
     await settle()
     expect(a.session.state).toBe('playing')
@@ -144,6 +145,64 @@ describe('房間流程', () => {
     expect([first.session.state, first.reason()]).toEqual(['closed', 'moved'])
     expect([second.session.state, second.session.slot]).toEqual(['playing', 1])
     expect(host.session.roster).toHaveLength(2)
+  })
+
+  it('報到或宣告遺失時會自動重問，不會重複入座', async () => {
+    const host = open(true, 'h')
+    await settle()
+    net.lose = m => m.t === 'host'
+    const a = open(false, 'a')
+    await vi.advanceTimersByTimeAsync(TIMING.retryMs + 10)
+    net.lose = m => m.t === 'join'
+    await vi.advanceTimersByTimeAsync(TIMING.retryMs + 10)
+    expect(a.session.state).toBe('searching')
+    net.lose = () => false
+    await vi.advanceTimersByTimeAsync(TIMING.retryMs + 10)
+    expect(a.session.state).toBe('playing')
+    expect(host.seated).toEqual([1])
+    const {sent} = net
+    await vi.advanceTimersByTimeAsync(TIMING.retryMs * 5)
+    expect(net.sent).toBe(sent)
+  })
+
+  it('房主重新整理只斷線不關房，回來後大家接上並坐回原位', async () => {
+    const host = open(true, 'h', 'pw', '1234', '', 5)
+    await settle()
+    const guests = ['a', 'b', 'c'].map(id => open(false, id))
+    await settle()
+    const slots = guests.map(g => g.session.slot)
+    guests[0].session.leave()
+    host.session.suspend()
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(guests.slice(1).map(g => g.session.state)).toEqual(['reconnecting', 'reconnecting'])
+    const again = open(true, 'h', 'pw', '1234', '', 5)
+    await vi.advanceTimersByTimeAsync(TIMING.retryMs + 10)
+    expect(guests.slice(1).map(g => [g.session.state, g.session.slot])).toEqual(slots.slice(1).map(s => ['playing', s]))
+    expect(again.session.roster).toHaveLength(3)
+  })
+
+  it('新房主比舊房主的離線通知更早到，也能接上', async () => {
+    const old = open(true, 'h', 'pw', '1234', '', 5)
+    await settle()
+    const a = open(false, 'a')
+    await vi.advanceTimersByTimeAsync(100)
+    const fresh = open(true, 'h', 'pw', '1234', '', 5)
+    await vi.advanceTimersByTimeAsync(TIMING.retryMs + 10)
+    expect(old.reason()).toBe('moved')
+    expect(a.session.state).toBe('playing')
+    expect(fresh.session.roster).toHaveLength(2)
+    expect(a.session.slotOf('p3')).toBe(0)
+  })
+
+  it('別人用同房號開房，不會搶走正在玩的人', async () => {
+    const host = open(true, 'h')
+    await settle()
+    const a = open(false, 'a')
+    await vi.advanceTimersByTimeAsync(100)
+    open(true, 'other')
+    await vi.advanceTimersByTimeAsync(TIMING.retryMs + 10)
+    expect([host.session.state, a.session.state]).toEqual(['playing', 'playing'])
+    expect(a.session.slotOf('p1')).toBe(0)
   })
 
   it('同房號已有人開房時，較晚的房主會被擋下', async () => {

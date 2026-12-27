@@ -9,7 +9,7 @@ import {WorldScene} from './render/worldScene'
 import {sound} from './audio/sound'
 import {newShared, UPGRADE_KINDS} from './core/progress'
 import {decodeSave, encodeSave, type GameSave} from './core/save'
-import {AutoSave, clearSave} from './game/saveStore'
+import {AutoSave, clearHostData, loadHostRoom, loadSave, removeOldSave, saveHostRoom, type HostRoom} from './game/saveStore'
 import {TOWNS} from './towns'
 import {Hud} from './ui/hud'
 import {Menu} from './ui/menu'
@@ -38,7 +38,14 @@ function clientId(): string {
 
 let session: Session | null = null
 const menu = new Menu({
-  onStart: start,
+  onStart: (isHost, config, name) => {
+    if (!isHost) return start(config, name)
+    // 每個新房間都是新的一局，上一房的資料全部刪除
+    clearHostData()
+    const room: HostRoom = {config, name, cid: crypto.randomUUID(), since: Date.now()}
+    saveHostRoom(room)
+    start(config, name, room)
+  },
   onCancel: () => session?.leave()
 })
 let current: Coop | null = null
@@ -70,9 +77,11 @@ function replaceProgress(save: GameSave) {
   startAutoSave(current)
 }
 
-function start(isHost: boolean, config: RoomConfig, name: string) {
+/** 有 host 代表自己是房主；saved 為重新整理前的進度，'broken' 代表讀不出來。 */
+function start(config: RoomConfig, name: string, host?: HostRoom, saved: GameSave | 'broken' | null = null) {
+  const isHost = host !== undefined
   menu.setBusy(true, isHost ? '正在開房…' : '正在尋找房間，通常需要幾秒鐘…')
-  const s: Session = new Session(isHost, config, clientId(), connectTrystero, {
+  const s: Session = new Session(isHost, config, host?.cid ?? clientId(), connectTrystero, {
     onState: (state, reason) => {
       if (state === 'playing') hud.setBanner(coop.ready ? '' : '正在讀取目前進度…')
       else if (state === 'reconnecting') {
@@ -91,7 +100,7 @@ function start(isHost: boolean, config: RoomConfig, name: string) {
         .then(() => coop.ready && enter())
         .catch(e => console.error('無法讀取房主狀態', e)),
     onSeated: (_, peer) => void coop.sendSnapshot(peer)
-  }, name)
+  }, name, host?.since)
   session = s
   let upgrades = NaN
 
@@ -150,18 +159,36 @@ function start(isHost: boolean, config: RoomConfig, name: string) {
     stopTicker()
     autoSave?.stop()
     autoSave = null
+    // 離開房間就刪除，不保留進度
+    if (isHost) clearHostData()
     session = null
     current = null
     game.scene.stop('world')
     hud.root.hidden = true
     menu.show(message)
   }
-  // 每個新房間都是新的一局，只保留最新這一房的進度
-  if (isHost) {
-    clearSave()
-    enter()
-    startAutoSave(coop)
-  }
+  if (!isHost) return
+  if (saved && saved !== 'broken') coop.load(saved)
+  enter()
+  // 讀不出來時先不自動存檔，避免蓋掉原資料
+  if (saved === 'broken') hud.setBanner('讀不出先前的進度。請從「存檔」匯入存檔碼，或選「全部重新開始」')
+  else startAutoSave(coop)
 }
 
-window.addEventListener('pagehide', () => session?.leave())
+/** 房主重新整理網頁後，直接回到原本的房間。 */
+async function resume(room: HostRoom) {
+  menu.setBusy(true, '正在回到原本的房間…')
+  const saved = await loadSave(TOWNS).catch(e => {
+    console.error('讀不出自動存檔', e)
+    return 'broken' as const
+  })
+  start(room.config, room.name, room, saved)
+}
+
+// 重新整理網頁時只斷線、不關房，回來後自動接上；按「離開」才會關房
+window.addEventListener('pagehide', () => session?.suspend())
+// 瀏覽器把整頁原封不動還原時連線已經斷了，重新載入才能接回
+window.addEventListener('pageshow', e => e.persisted && session && location.reload())
+removeOldSave()
+const lastRoom = loadHostRoom()
+if (lastRoom) game.events.once('ready', () => void resume(lastRoom))
