@@ -11,6 +11,8 @@ export class FakeNet {
   private rooms = new Map<string, Peer[]>()
   private n = 0
   sent = 0
+  /** 模擬訊息遺失 */
+  lose: (msg: {t: string}) => boolean = () => false
 
   connect: Connect = ({roomId, password}, handlers) => {
     const me: Peer = {id: `p${++this.n}`, password, handlers}
@@ -31,6 +33,7 @@ export class FakeNet {
     return {
       send: (msg, to) => {
         this.sent++
+        if (this.lose(msg as {t: string})) return
         const copy = JSON.stringify(msg)
         deliver(to, p => p.handlers.onMessage(JSON.parse(copy), me.id))
       },

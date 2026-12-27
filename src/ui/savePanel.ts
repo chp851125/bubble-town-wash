@@ -15,7 +15,7 @@ export class SavePanel {
   private hostOnly = h(
     'div',
     {},
-    h('p', {class: 'hint'}, '進度會自動存在這台電腦的瀏覽器，但建立新房間就會刪掉、從頭開始。想保留請先匯出存檔碼。'),
+    h('p', {class: 'hint'}, '重新整理網頁會自動接著玩；按「離開」或關掉分頁，進度就會刪除。想保留請先匯出存檔碼。'),
     this.code,
     h(
       'div',
@@ -25,7 +25,7 @@ export class SavePanel {
       this.resetBtn
     )
   )
-  private guestNote = h('p', {}, '進度存在房主的瀏覽器，由房主匯出或匯入。')
+  private guestNote = h('p', {}, '進度由房主保管，請房主匯出或匯入。')
   readonly root = h(
     'dialog',
     {class: 'panel'},
