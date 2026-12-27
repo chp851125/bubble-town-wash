@@ -6,6 +6,7 @@ import type {World} from '../core/world'
 import type {RosterEntry} from '../net/protocol'
 import {drawEmote, EMOTES, EMOTE_SIZE} from '../render/emotes'
 import {HEROES} from '../render/sprites'
+import {readCookie, writeCookie} from './cookie'
 import {h} from './dom'
 import {TownPanel, type TravelHandler} from './townPanel'
 import type {Coop} from '../game/coop'
@@ -14,16 +15,7 @@ import {HelpPanel} from './helpPanel'
 import {ShopPanel} from './shopPanel'
 import {Minimap} from './minimap'
 
-const SPRAY_KEY = 'btw-spray'
 const SPRAY_TEXT = {hold: '噴水：按住', toggle: '噴水：點一下'}
-
-function savedSpray(): SprayControl {
-  try {
-    return new SprayControl(localStorage.getItem(SPRAY_KEY) === 'toggle' ? 'toggle' : 'hold')
-  } catch {
-    return new SprayControl()
-  }
-}
 
 const percent = (v: number) => Math.min(v < 1 ? 99 : 100, Math.floor(v * 100))
 
@@ -63,7 +55,7 @@ export class Hud {
   /** 是否標出剩下的髒污 */
   hint = false
   private hintBtn = h('button', {type: 'button', title: '標出剩下的髒污（F）', 'aria-pressed': 'false', onClick: () => this.toggleHint()}, '找髒污')
-  readonly spray = savedSpray()
+  readonly spray = new SprayControl(readCookie('btw-spray') === 'toggle' ? 'toggle' : 'hold')
   private sprayBtn = h('button', {type: 'button', title: '切換噴水方式（Q）', onClick: () => this.switchSpray()}, SPRAY_TEXT[this.spray.mode])
   private mute = h('button', {type: 'button', onClick: () => sound.toggle()})
 
@@ -119,11 +111,7 @@ export class Hud {
     const {mode} = this.spray
     this.sprayBtn.textContent = SPRAY_TEXT[mode]
     this.toast(mode === 'toggle' ? '點一下左鍵開始噴水，再點一下停' : '按住左鍵噴水')
-    try {
-      localStorage.setItem(SPRAY_KEY, mode)
-    } catch {
-      /* 瀏覽器停用儲存時只在這次有效 */
-    }
+    writeCookie('btw-spray', mode)
   }
 
   setRoom(roomId: string) {

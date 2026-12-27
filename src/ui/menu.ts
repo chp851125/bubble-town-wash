@@ -7,6 +7,7 @@ import type {RoomConfig} from '../net/transport'
 import {cleanRoomId, createRoomId, PASSWORD_MAX, PASSWORD_MIN, ROOM_LENGTH} from '../net/roomCode'
 import {loadTurn, saveTurn} from '../net/turn'
 import {cleanName, NAME_MAX} from '../net/nickname'
+import {readCookie, writeCookie} from './cookie'
 import {h} from './dom'
 
 export interface MenuActions {
@@ -15,7 +16,6 @@ export interface MenuActions {
 }
 
 const REMEMBER = 'btw-room'
-const NAME_KEY = 'btw-name'
 
 /** 首頁：開房與加入。 */
 export class Menu {
@@ -81,11 +81,7 @@ export class Menu {
       /* 瀏覽器停用儲存時略過 */
     }
     this.room.value = fromLink || cleanRoomId(remembered)
-    try {
-      this.name.value = cleanName(localStorage.getItem(NAME_KEY))
-    } catch {
-      /* 略過 */
-    }
+    this.name.value = cleanName(readCookie('btw-name'))
     this.choose(fromLink ? 'join' : null)
   }
 
@@ -153,11 +149,8 @@ export class Menu {
     }
     const name = cleanName(this.name.value)
     this.name.value = name
-    try {
-      localStorage.setItem(NAME_KEY, name)
-    } catch {
-      /* 略過 */
-    }
+    // 沒改就不重寫：要真正進入城鎮才續期
+    if (name !== (readCookie('btw-name') ?? '')) writeCookie('btw-name', name)
     this.actions.onStart(isHost, {roomId, password}, name)
   }
 
@@ -171,7 +164,7 @@ export class Menu {
       'details',
       {},
       h('summary', {}, '進階：連不上時的 TURN 設定（選填）'),
-      h('p', {class: 'hint'}, '沒填就直接連線，大多數網路不需要。內容只存在這台電腦的瀏覽器。'),
+      h('p', {class: 'hint'}, '沒填就直接連線，大多數網路不需要。內容只存在這個分頁，關掉就要重填。'),
       h('label', {for: 'turn-url'}, 'TURN 網址'),
       url,
       h('label', {for: 'turn-user'}, '使用者名稱'),
