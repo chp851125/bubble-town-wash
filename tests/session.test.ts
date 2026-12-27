@@ -134,6 +134,18 @@ describe('房間流程', () => {
     expect(host.session.roster).toHaveLength(3)
   })
 
+  it('複製分頁時由新分頁接手，舊分頁會收到通知並關閉', async () => {
+    const host = open(true, 'h')
+    await settle()
+    const first = open(false, 'a')
+    await settle()
+    const second = open(false, 'a')
+    await settle()
+    expect([first.session.state, first.reason()]).toEqual(['closed', 'moved'])
+    expect([second.session.state, second.session.slot]).toEqual(['playing', 1])
+    expect(host.session.roster).toHaveLength(2)
+  })
+
   it('同房號已有人開房時，較晚的房主會被擋下', async () => {
     const first = open(true, 'h1')
     await vi.advanceTimersByTimeAsync(1000)
