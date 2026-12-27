@@ -1,4 +1,4 @@
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it, vi} from 'vitest'
 import {decodeWorld, deflate, encodeWorld, inflate} from '../src/core/snapshot'
 import {World} from '../src/core/world'
 import {Coop} from '../src/game/coop'
@@ -103,6 +103,67 @@ describe('多人同步', () => {
     await wait()
     expect(guest.coop.ready).toBe(true)
     expect(guest.coop.world.zones[0].level).toEqual(host.coop.world.zones[0].level)
+  })
+
+  it('同步後 3 秒內再漏接，也會持續要求直到恢復一致', async () => {
+    let now = 1_000_000
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now)
+    try {
+      const net = new FakeNet()
+      let syncs = 0
+      // 第二次的同步要求也遺失，必須再要一次
+      const host = player(net, true, 'h', m => m.t !== 'sync' || ++syncs !== 2)
+      await wait()
+      const guest = player(net, false, 'g', m => !(m.t === 'w' && (m.q === 3 || m.q === 8)))
+      await wait()
+      for (let i = 0; i < 12; i++) {
+        spray(host.coop, 500 + i * 5, 570)
+        host.coop.tick(i * 100)
+        await wait(5)
+      }
+      expect(syncs).toBe(1)
+      expect(guest.coop.ready).toBe(false)
+      for (let i = 0; i < 4; i++) {
+        now += 1500
+        guest.coop.tick(2000 + i * 1500)
+        await wait()
+      }
+      expect(syncs).toBe(3)
+      expect(guest.coop.ready).toBe(true)
+      expect(guest.coop.world.zones[0].level).toEqual(host.coop.world.zones[0].level)
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it('連續收到兩份狀態時只採用最新的一份', async () => {
+    const net = new FakeNet()
+    const host = player(net, true, 'h')
+    await wait()
+    const guest = player(net, false, 'g')
+    await wait()
+    const pack = async (seq: number) => [await deflate(encodeWorld(host.coop.world)), {town: PRACTICE.id, seq, shared: host.coop.shared}] as const
+    const older = await pack(1)
+    host.coop.world.apply({seq: 1, power: 60, radius: 26, strokes: [[0, 500, 570, 560, 570]]})
+    const newer = await pack(2)
+    const first = guest.coop.onSnapshot(...older)
+    const second = guest.coop.onSnapshot(...newer)
+    await first
+    await second
+    expect(guest.coop.ready).toBe(true)
+    expect(guest.coop.world.zones[0].level).toEqual(host.coop.world.zones[0].level)
+  })
+
+  it('讀取狀態途中斷線，不會誤以為已經同步', async () => {
+    const net = new FakeNet()
+    const host = player(net, true, 'h')
+    await wait()
+    const guest = player(net, false, 'g')
+    await wait()
+    const reading = guest.coop.onSnapshot(await deflate(encodeWorld(host.coop.world)), {town: PRACTICE.id, seq: 1, shared: host.coop.shared})
+    guest.coop.onDisconnected()
+    await reading
+    expect(guest.coop.ready).toBe(false)
   })
 
   it('有人離開後，不會留下還在噴水的分身', async () => {

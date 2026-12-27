@@ -88,7 +88,7 @@ function start(isHost: boolean, config: RoomConfig, name: string) {
     onBinary: (data, meta) =>
       coop
         .onSnapshot(data, meta as SnapshotMeta)
-        .then(enter)
+        .then(() => coop.ready && enter())
         .catch(e => console.error('無法讀取房主狀態', e)),
     onSeated: (_, peer) => void coop.sendSnapshot(peer)
   }, name)
