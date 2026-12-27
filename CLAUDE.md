@@ -34,6 +34,12 @@
 - 遊戲邏輯與畫面分開：邏輯不得 import Phaser 或碰 DOM，並要有測試。
 - 清洗速度、面積等數值集中在一個設定檔。
 
+## 儲存規則
+- 長期設定（`btw-name`、`btw-muted`、`btw-spray`）只放 cookie，7 天過期；真正進入城鎮遊玩時才把已存在的重新起算 7 天，只打開網頁不續期。
+- cookie 一律經由 `src/ui/cookie.ts` 讀寫，其他檔案不直接碰 `document.cookie`。新增設定時把 key 加進該檔的 `KEYS`。
+- 房間、進度、分頁識別碼與 TURN 設定（`btw-host`、`btw-save`、`btw-room`、`btw-client`、`btw-turn`）只放 sessionStorage。憑證與大筆資料不得放 cookie。
+- 不使用 localStorage；只有 `cookie.ts` 為了搬移與清除舊資料可以碰。
+
 ## 指令
 - `npm run dev`：本機開發
 - `npm test`：單元測試
