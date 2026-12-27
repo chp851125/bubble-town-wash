@@ -55,6 +55,8 @@ export class Coop {
   private seq = 0
   private waiting: WashBatch[] = []
   private lastSync = -Infinity
+  /** 收到第幾份狀態；讀取期間有更新的一份或斷線時，舊的就作廢 */
+  private snapshots = 0
   private lastTick = -1
   private lastSent = ''
   private carry = 0
@@ -94,7 +96,11 @@ export class Coop {
     const elapsed = this.lastTick < 0 ? 0 : Math.min(1000, now - this.lastTick)
     this.lastTick = now
     this.sendPosition()
-    if (!this.link.isHost) return
+    if (!this.link.isHost) {
+      // 要求或回覆都可能遺失，收到狀態前要一直重新要求
+      if (!this.ready) this.requestSync()
+      return
+    }
     for (const [slot, p] of this.players) this.sim.setInput(slot, p)
     this.sim.power = washPower(this.shared, this.world.town.id)
     this.sim.radius = this.radius
@@ -224,6 +230,7 @@ export class Coop {
   }
 
   onDisconnected() {
+    this.snapshots++
     this.ready = false
     this.waiting = []
   }
@@ -238,7 +245,9 @@ export class Coop {
   async onSnapshot(data: Uint8Array, meta: SnapshotMeta) {
     if (this.link.isHost) return
     this.ready = false
+    const turn = ++this.snapshots
     const raw = await inflate(new Uint8Array(data))
+    if (turn !== this.snapshots) return
     const town = this.towns.find(t => t.id === meta.town)
     if (!town) return
     const changed = this.world.town.id !== town.id
