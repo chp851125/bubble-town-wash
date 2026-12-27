@@ -5,7 +5,7 @@ import {drawHero, HEROES} from '../render/sprites'
 import {TOWNS} from '../towns'
 import type {RoomConfig} from '../net/transport'
 import {cleanRoomId, createRoomId, PASSWORD_MAX, PASSWORD_MIN, ROOM_LENGTH} from '../net/roomCode'
-import {loadTurn, saveTurn} from '../net/turn'
+import {loadTurn, saveTurn, turnError} from '../net/turn'
 import {cleanName, NAME_MAX} from '../net/nickname'
 import {readCookie, writeCookie} from './cookie'
 import {h} from './dom'
@@ -180,13 +180,14 @@ export class Menu {
             type: 'button',
             class: 'plain',
             onClick: () => {
-              const value = url.value.trim()
-              if (value && !/^turns?:/.test(value)) {
-                note.textContent = '網址要以 turn: 或 turns: 開頭'
+              const settings = {url: url.value.trim(), username: user.value.trim(), credential: cred.value}
+              const error = turnError(settings)
+              if (error) {
+                note.textContent = error
                 return
               }
-              saveTurn({url: value, username: user.value.trim(), credential: cred.value})
-              note.textContent = value ? '已儲存，下次連線生效' : '已清除，改回直接連線'
+              saveTurn(settings)
+              note.textContent = settings.url ? '已儲存，下次連線生效' : '已清除，改回直接連線'
             }
           },
           '儲存設定'

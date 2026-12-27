@@ -11,10 +11,17 @@ export interface TurnSettings {
 
 const KEY = 'btw-turn'
 
+/** 檢查填寫內容，可用時回傳空字串。少了帳號或憑證，瀏覽器會拒絕建立任何連線。 */
+export function turnError(t: TurnSettings): string {
+  if (!t.url) return ''
+  if (!/^turns?:/.test(t.url)) return '網址要以 turn: 或 turns: 開頭'
+  return t.username && t.credential ? '' : '使用者名稱和憑證都要填，設定尚未儲存'
+}
+
 export function loadTurn(): TurnSettings | null {
   try {
     const t = JSON.parse(sessionStorage.getItem(KEY) ?? 'null') as TurnSettings | null
-    return t && /^turns?:/.test(t.url) ? t : null
+    return t?.url && !turnError(t) ? t : null
   } catch {
     return null
   }
