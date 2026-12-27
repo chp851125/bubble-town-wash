@@ -45,15 +45,6 @@ export function clearHostData() {
   }
 }
 
-/** 舊版把進度長期留在 localStorage，現在不保留，順手清掉。 */
-export function removeOldSave() {
-  try {
-    localStorage.removeItem(SAVE)
-  } catch {
-    /* 略過 */
-  }
-}
-
 /** 讀回這個分頁的進度；還沒存過是 null，資料損毀時丟出錯誤。 */
 export async function loadSave(towns: readonly TownDef[]): Promise<GameSave | null> {
   let code: string | null = null

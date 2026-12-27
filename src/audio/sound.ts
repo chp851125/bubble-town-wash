@@ -1,4 +1,4 @@
-const KEY = 'btw-muted'
+import {readCookie, writeCookie} from '../ui/cookie'
 
 type Note = [freq: number, at: number, length: number]
 const MELODY: Record<string, {wave: OscillatorType; volume: number; notes: Note[]}> = {
@@ -16,15 +16,10 @@ export class Sound {
   private master!: GainNode
   private spray!: GainNode
   private nextPop = 0
-  muted = false
+  muted = readCookie('btw-muted') === '1'
   onChange: (muted: boolean) => void = () => {}
 
   constructor() {
-    try {
-      this.muted = localStorage.getItem(KEY) === '1'
-    } catch {
-      /* 瀏覽器停用儲存時略過 */
-    }
     // 瀏覽器規定要有使用者操作後才能發聲
     const unlock = () => this.start()
     window.addEventListener('pointerdown', unlock, {once: true})
@@ -39,11 +34,7 @@ export class Sound {
   toggle() {
     this.muted = !this.muted
     if (this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : 1, this.ctx.currentTime, 0.02)
-    try {
-      localStorage.setItem(KEY, this.muted ? '1' : '0')
-    } catch {
-      /* 略過 */
-    }
+    writeCookie('btw-muted', this.muted ? '1' : '0')
     this.onChange(this.muted)
   }
 

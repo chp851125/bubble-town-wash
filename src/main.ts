@@ -9,8 +9,9 @@ import {WorldScene} from './render/worldScene'
 import {sound} from './audio/sound'
 import {newShared, UPGRADE_KINDS} from './core/progress'
 import {decodeSave, encodeSave, type GameSave} from './core/save'
-import {AutoSave, clearHostData, loadHostRoom, loadSave, removeOldSave, saveHostRoom, type HostRoom} from './game/saveStore'
+import {AutoSave, clearHostData, loadHostRoom, loadSave, saveHostRoom, type HostRoom} from './game/saveStore'
 import {TOWNS} from './towns'
+import {renewCookies} from './ui/cookie'
 import {Hud} from './ui/hud'
 import {Menu} from './ui/menu'
 import './ui/style.css'
@@ -149,6 +150,7 @@ function start(config: RoomConfig, name: string, host?: HostRoom, saved: GameSav
     hud.setBanner('')
     if (session !== s || game.scene.isActive('world')) return
     menu.hide()
+    renewCookies()
     hud.root.hidden = false
     hud.setRoom(config.roomId)
     hud.setRoster(s.roster, s.slot)
@@ -190,6 +192,5 @@ async function resume(room: HostRoom) {
 window.addEventListener('pagehide', () => session?.suspend())
 // 瀏覽器把整頁原封不動還原時連線已經斷了，重新載入才能接回
 window.addEventListener('pageshow', e => e.persisted && session && location.reload())
-removeOldSave()
 const lastRoom = loadHostRoom()
 if (lastRoom) game.events.once('ready', () => void resume(lastRoom))
