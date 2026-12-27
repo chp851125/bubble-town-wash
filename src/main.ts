@@ -99,7 +99,8 @@ function start(config: RoomConfig, name: string, host?: HostRoom, saved: GameSav
         .onSnapshot(data, meta as SnapshotMeta)
         .then(() => coop.ready && enter())
         .catch(e => console.error('無法讀取房主狀態', e)),
-    onSeated: (_, peer) => void coop.sendSnapshot(peer)
+    onSeated: (_, peer) => void coop.sendSnapshot(peer),
+    onStranger: () => hud.toast('有人想加入，但密碼不對。請再跟朋友確認一次密碼', 8000)
   }, name, host?.since)
   session = s
   let upgrades = NaN

@@ -16,7 +16,7 @@ export type CloseReason =
   | 'left'
 
 export const CLOSE_TEXT: Record<CloseReason, string> = {
-  'not-found': '找不到房間，請確認房號與密碼',
+  'not-found': '找不到房間。請確認房號和密碼都正確，而且房主還在線上',
   'wrong-password': '密碼錯誤，請再確認一次',
   'room-full': `房間已滿（最多 ${MAX_PLAYERS} 人）`,
   'room-taken': '剛好撞到別人的房號，請再建立一次',
@@ -38,7 +38,9 @@ export const TIMING = {
   /** 與房主斷線後，等待重新連上的時間；房主重新整理網頁也要趕得上 */
   reconnectMs: 60_000,
   /** 還沒入座時，每隔多久再問一次 */
-  retryMs: 2_000
+  retryMs: 2_000,
+  /** 房主端：有人輸錯密碼的提示，多久內不重複 */
+  strangerMs: 15_000
 }
 
 /** 房間管理訊息或遊戲訊息 */
@@ -52,6 +54,8 @@ export interface SessionEvents {
   onBinary?(data: Uint8Array, meta: unknown, peer: string): void
   /** 房主端：有人入座（含重連），該傳目前狀態給他 */
   onSeated?(slot: number, peer: string): void
+  /** 房主端：有人用錯的密碼想加入 */
+  onStranger?(): void
 }
 
 const HOST_ID = 'host'
@@ -73,6 +77,7 @@ export class Session {
   private epoch = Date.now()
   /** 加入者：目前房主的識別碼與開啟時間，用來認出重新整理後的同一位房主 */
   private host = {hid: '', epoch: 0}
+  private strangerAt = -Infinity
   private seats = new Map<string, number>()
 
   constructor(
@@ -163,6 +168,11 @@ export class Session {
   }
 
   private transportError(e: TransportError) {
+    // 套件只會讓其中一端知道密碼不符，加入者不一定收得到，所以房主端也要提示
+    if (this.isHost && e === 'wrong-password' && this.state === 'playing' && Date.now() - this.strangerAt >= TIMING.strangerMs) {
+      this.strangerAt = Date.now()
+      this.events.onStranger?.()
+    }
     // 房主與已入座的玩家也會看到別人輸錯密碼，不能因此被踢出
     if (this.isHost || this.state !== 'searching') return
     if (e === 'wrong-password' && this.lastError !== 'wrong-password') this.wait(TIMING.passwordGraceMs, () => this.giveUp())

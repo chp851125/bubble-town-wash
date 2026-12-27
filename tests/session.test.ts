@@ -1,5 +1,5 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
-import {Session, TIMING, type CloseReason, type SessionState} from '../src/net/session'
+import {CLOSE_TEXT, Session, TIMING, type CloseReason, type SessionState} from '../src/net/session'
 import {FakeNet} from './fakeNet'
 
 let net: FakeNet
@@ -14,12 +14,14 @@ const settle = () => vi.advanceTimersByTimeAsync(1)
 function open(isHost: boolean, cid: string, password = 'pw', roomId = '1234', name = '', since?: number) {
   const log: [SessionState, CloseReason | undefined][] = []
   const seated: number[] = []
+  const strangers: number[] = []
   const session = new Session(isHost, {roomId, password}, cid, net.connect, {
     onState: (s, r) => log.push([s, r]),
     onRoster: () => {},
-    onSeated: s => seated.push(s)
+    onSeated: s => seated.push(s),
+    onStranger: () => strangers.push(1)
   }, name, since)
-  return {session, seated, reason: () => log.at(-1)?.[1]}
+  return {session, seated, strangers, reason: () => log.at(-1)?.[1]}
 }
 
 describe('房間流程', () => {
@@ -71,6 +73,26 @@ describe('房間流程', () => {
     expect(bad.reason()).toBe('wrong-password')
     expect(host.session.state).toBe('playing')
     expect(ok.session.state).toBe('playing')
+  })
+
+  it('只有房主端知道密碼不符時，由房主提示，15 秒內不重複', async () => {
+    net.tells = 'older'
+    const host = open(true, 'h')
+    await settle()
+    const ok = open(false, 'ok')
+    await settle()
+    const bad = open(false, 'bad', 'oops')
+    open(false, 'bad2', 'oops')
+    await settle()
+    expect(host.strangers).toHaveLength(1)
+    expect(ok.strangers).toHaveLength(0)
+    await vi.advanceTimersByTimeAsync(TIMING.strangerMs)
+    open(false, 'bad3', 'oops')
+    await settle()
+    expect(host.strangers).toHaveLength(2)
+    await vi.advanceTimersByTimeAsync(TIMING.findHostMs)
+    expect(bad.reason()).toBe('not-found')
+    expect(CLOSE_TEXT['not-found']).toContain('密碼都正確')
   })
 
   it('第五人會收到房間已滿', async () => {
